@@ -135,6 +135,49 @@ def crystals():
     }
 
 
+def precious():
+    """Gold, marble, scales and three cut gems: the treasures and ruins of a sunken city."""
+    brushed = p("perlin", (0.6, 30), 2, 110)
+    dents = p("cells", 12, 2, 111).levels(0.45, 0.95)
+    tarnish = p("perlin", 22, 3, 112).levels(0.25, 0.75)
+    veins = p("ridged", 45, 3, 120).warp(p("perlin", 35, 3, 121), 12).levels(0.7, 0.96)
+    clouds = p("perlin", 60, 3, 122)
+    scales = p("plates", (7, 5), 1, 130)
+    sheen = p("perlin", 25, 2, 131)
+    facets = p("creases", 10, 1, 140)
+    fire = p("perlin", 18, 2, 141)
+    silk = p("strands", (12, 0.8), seed=142, density=3, spread=60)
+    garden = p("cells", 14, 2, 143).levels(0.55, 0.95)
+    return {
+        "gold": ("brass", dict(metallic=1.0), s3d.texture(
+            40, height=0.05 * brushed - 0.5 * dents,
+            color=(0.65 + 0.25 * brushed - 0.45 * dents - 0.5 * tarnish,
+                   "#3e2606", "#8f5e12", "#d99a26", "#ffd25a", "#fff0b0"),
+            roughness=(0.25 + 0.5 * dents + 0.6 * tarnish, 0.08, 0.65))),
+        "marble": ("marble", {}, s3d.texture(
+            120, height=-0.05 * veins,
+            color=(0.85 + 0.12 * clouds - 0.9 * veins, "#4a4a50", "#9a9894", "#e9e6df", "#fbf9f4"),
+            roughness=(veins, 0.12, 0.3))),
+        "scales": ("leather", dict(roughness=0.4), s3d.texture(
+            (30, 40), height=0.8 * scales.levels(0, 0.5),
+            color=(scales.levels(0.02, 0.5) * (0.7 + 0.3 * sheen), "#0a2422", "#1f6f66", "#3fae96",
+                   "#a6ecd2"),
+            roughness=(scales.levels(0, 0.3), 0.6, 0.3))),
+        "ruby": ("glass", dict(transmission=0.8, ior=1.77), s3d.texture(
+            30, height=0.2 * facets,
+            color=(0.55 + 0.45 * fire - 0.3 * silk, "#4a0510", "#b3122a", "#ff5a75"),
+            roughness=(silk, 0.02, 0.25))),
+        "sapphire": ("glass", dict(transmission=0.8, ior=1.77), s3d.texture(
+            30, height=0.2 * facets,
+            color=(0.55 + 0.45 * fire - 0.3 * silk, "#06164a", "#1846b8", "#6f98ff"),
+            roughness=(silk, 0.02, 0.25))),
+        "cut emerald": ("glass", dict(transmission=0.75, ior=1.58), s3d.texture(
+            30, height=0.15 * facets,
+            color=(0.6 + 0.4 * fire - 0.5 * garden, "#073a22", "#13804a", "#5fd895"),
+            roughness=(garden, 0.02, 0.3))),
+    }
+
+
 def plank(name, k):
     return s3d.fillet(s3d.box(name, 50, 90, 22), 2)
 
@@ -164,17 +207,42 @@ def crystal(name, k):
     return s3d.hull(name, points)
 
 
+def ingot(name, k):
+    return s3d.hull(name, [(x * w, y * d, z) for z, w, d in ((0, 40, 24), (26, 32, 17))
+                           for x in (-1, 1) for y in (-1, 1)])
+
+
+def gem(name, k):
+    """A brilliant cut: a pointed pavilion, a girdle, a crown and its flat table."""
+    points = [(0, 0, 0)]
+    for i in range(16):
+        a = math.pi / 8 * i
+        points.append((32 * math.cos(a), 32 * math.sin(a), 26))
+        points.append((32 * math.cos(a), 32 * math.sin(a), 29))
+    for i in range(8):
+        a = math.pi / 4 * i + math.pi / 8
+        points.append((19 * math.cos(a), 19 * math.sin(a), 42))
+    return s3d.hull(name, points)
+
+
+#: The precious row's pieces: an ingot of gold, a marble block, a scaled trunk, cut gems.
+PRECIOUS_SHAPES = {"gold": ingot, "marble": plank, "scales": trunk}
+
+
 def nature():
     pitch, label_size = 140, 11
-    rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal)]
-    frames = iter(s3d.grid(4, 4, pitch, -pitch))
+    rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal),
+            (precious(), gem)]
+    columns = max(len(looks) for looks, _ in rows)
+    frames = s3d.grid(columns, len(rows), pitch, -pitch)
     parts = []
-    for looks, shape in rows:
+    for row, (looks, shape) in enumerate(rows):
         for k, (name, (kind, extra, tex)) in enumerate(looks.items()):
-            frame = next(frames)
+            frame = frames[row * columns + k]
+            make = PRECIOUS_SHAPES.get(name, shape) if row == len(rows) - 1 else shape
             tile = s3d.box("tile", pitch - 8, pitch - 8, 2)
             s3d.material(tile, "plastic", color="#667481")
-            piece = shape(name.replace(" ", "_"), k)
+            piece = make(name.replace(" ", "_"), k)
             s3d.material(piece, kind, texture=tex, **extra)
             s3d.unwrap(piece)
             label = s3d.extrude("label", s3d.text(name, label_size), 1)

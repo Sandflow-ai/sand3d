@@ -192,9 +192,13 @@ short dark lenticels across a white skin for birch, a smooth mottled grey for be
 cells for its joints, ridged noise for its cracks and a broad noise for its stains; granite is
 fine speckles, sandstone stretched layers, and a mossy rock blends its moss in by a noise. Crystal
 is creases for its facets, over a tinted glass, with frost, veils or flaws in its roughness.
+Precious things too: gold is a metal brushed along one way, dented by cells and tarnished in its
+hollows; marble is ridged veins bent by a noise across a white stone; scales are `plates` raised
+on their own relief; ruby, sapphire and a cut emerald are creases over a dense glass, with silk
+or a jardin of flaws inside.
 
 ::: example mat_nature
-note: Four woods, four barks, four stones and four crystals, each unwrapped and textured at its own scale.
+note: Four woods, four barks, four stones, four crystals and six precious materials, each unwrapped and textured at its own scale.
 :::
 
 Water is a texture that flows. A pond drifts slowly with soft ripples, a river runs along its

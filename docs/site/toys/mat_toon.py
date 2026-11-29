@@ -150,6 +150,29 @@ def crystals():
     }
 
 
+def precious():
+    """Gold, marble, scales and cut gems in flat tones: the sunken city's ruins and treasure."""
+    glints = p("cells", 5, seed=150)
+    sheen = p("perlin", (12, 40), 1, 151)
+    veins = p("ridged", 80, 2, 152).warp(p("perlin", 50, 2, 153), 10)
+    scales = p("plates", (8, 6), 1, 154)
+    facets = p("creases", 16, 1, 155)
+
+    def cut(*tones):
+        return flat(30, 0.5 * step(facets, -0.25) + 0.5 * step(facets, 0.5), *tones)
+    return {
+        "gold": flat(40, 0.5 * step(sheen, -0.1) + 0.5 * step(glints, 0.85),
+                     "#b07a1e", "#e0a832", "#ffe27a"),
+        "marble": flat(100, 1 - 0.5 * step(veins, 0.75) - 0.5 * step(veins, 0.9),
+                       "#8f8c88", "#dcd8d0", "#f8f5ef"),
+        "scales": flat((30, 40), 0.5 * step(scales, 0.08) + 0.5 * step(scales, 0.45),
+                       "#0f3c38", "#2a8c7e", "#7fd8c0"),
+        "ruby": cut("#a3102a", "#d9264a", "#ff8aa0"),
+        "sapphire": cut("#1a3f9e", "#2f62d6", "#8fb2ff"),
+        "cut emerald": cut("#15804a", "#2fb86c", "#8af0b8"),
+    }
+
+
 def waters():
     ripples = p("perlin", 25, 2, 80)
     current = p("perlin", (10, 40), 2, 81)
@@ -196,6 +219,24 @@ def crystal(name, k):
     return s3d.hull(name, points)
 
 
+def ingot(name, k):
+    return s3d.hull(name, [(x * w, y * d, z) for z, w, d in ((0, 40, 24), (26, 32, 17))
+                           for x in (-1, 1) for y in (-1, 1)])
+
+
+def gem(name, k):
+    """A brilliant cut: a pointed pavilion, a girdle, a crown and its flat table."""
+    points = [(0, 0, 0)]
+    for i in range(16):
+        a = math.pi / 8 * i
+        points.append((32 * math.cos(a), 32 * math.sin(a), 26))
+        points.append((32 * math.cos(a), 32 * math.sin(a), 29))
+    for i in range(8):
+        a = math.pi / 4 * i + math.pi / 8
+        points.append((19 * math.cos(a), 19 * math.sin(a), 42))
+    return s3d.hull(name, points)
+
+
 def pool(name, k):
     return s3d.box(name, 110, 100, 4)
 
@@ -205,13 +246,15 @@ def cliff(name, k):
 
 
 #: The pieces that wear a look other than their row's shape.
-SHAPES = {"cactus": trunk, "strata": cliff, "column stone": trunk, "mossy column": trunk}
+SHAPES = {"cactus": trunk, "strata": cliff, "column stone": trunk, "mossy column": trunk,
+          "gold": ingot, "marble": plank, "scales": trunk}
 
 
 def toon():
     pitch, label_size = 140, 11
     rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal),
-            (waters(), pool), (grounds(), pool), (foliage(), boulder), (ruins(), trunk)]
+            (waters(), pool), (grounds(), pool), (foliage(), boulder), (ruins(), trunk),
+            (precious(), gem)]
     columns = max(len(looks) for looks, _ in rows)
     frames = s3d.grid(columns, len(rows), pitch, -pitch)
     parts = []
