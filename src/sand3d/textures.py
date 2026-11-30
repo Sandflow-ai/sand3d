@@ -20,7 +20,7 @@ from .implicit import _mix
 
 #: The patterns, and the range of their values.
 KINDS = ("perlin", "ridged", "turbulence", "cells", "creases", "strands", "bubbles", "waves", "plates",
-         "scales", "bricks")
+         "scales", "bricks", "dots")
 
 
 #: Half the width of a `steps` edge, in pattern values: hard, yet not a stair on the pixels.
@@ -190,6 +190,39 @@ class Texture:
         spec.setdefault("dabs", []).append([pattern.spec, _hex(colour, "dab")])
         return Texture(spec)
 
+    def hue(self, degrees, saturation=0.0, value=0.0):
+        """Its colours turned: their hue by `degrees`, their saturation and value moved by the
+        shares given (-1 to 1). Its own colours, its dabs' and its glow's; a tint's factors keep
+        to the material's colour, so they are left as they are."""
+        degrees, saturation, value = _finite("hue", degrees=degrees, saturation=saturation, value=value)
+        spec = json.loads(json.dumps(self.spec))
+        if "color" in spec:
+            spec["color"] = [spec["color"][0], *(_turned(c, degrees, saturation, value) for c in spec["color"][1:])]
+        for dab in spec.get("dabs", []):
+            dab[1] = _turned(dab[1], degrees, saturation, value)
+        if "emission" in spec:
+            spec["emission"][1] = _turned(spec["emission"][1], degrees, saturation, value)
+        return Texture(spec)
+
+    def variants(self, n, seed=0, size=0.12, hue=6.0, tone=0.06):
+        """`n` versions of the texture, the first itself: each reads its patterns elsewhere, a
+        little larger or smaller (up to `size`, a share), its colours turned by up to `hue`
+        degrees and `tone` of saturation and value. Wear one on each copy of an object, and no
+        two neighbours look alike. The same `seed`, the same versions."""
+        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 64:
+            raise ValueError("variants: n must be a whole number from 1 to 64")
+        size, hue, tone = _finite("variants", size=size, hue=hue, tone=tone)
+        if not 0 <= size < 1:
+            raise ValueError("variants: size must be from 0 to under 1")
+        rng = np.random.default_rng([seed, n])
+        out = [self]
+        for _ in range(n - 1):
+            k = 1 + size * rng.uniform(-1, 1)
+            du, dv = (rng.uniform(0, t) for t in self.spec["tile"])
+            spec = _moved(self.spec, k, du, dv)
+            out.append(Texture(spec).hue(hue * rng.uniform(-1, 1), tone * rng.uniform(-1, 1), tone * rng.uniform(-1, 1)))
+        return out
+
     def vary(self, size, amount=0.12):
         """Tone changing slowly over the surface, `size` apart, by up to `amount` either way: no
         two tiles alike, so the repeat is not seen."""
@@ -248,7 +281,10 @@ def pattern(kind, size, octaves=1, seed=0, density=None, spread=180):
       0 on a scale's rim, 1 at its heart: fish, snakes, a dragon's hide; `size` is (across, row);
     - "bricks": a running bond, each row half a brick along from the last: 0 in the joints, a
       shade of its own (0.6 to 1) on each brick; `size` is (length, height), `density` the
-      joint's width as a share of the height (0.08). Walls, paving, parquet, tiles."""
+      joint's width as a share of the height (0.08). Walls, paving, parquet, tiles;
+    - "dots": round dots of every size, scattered about `size` apart: three scatterings,
+      small, middling and large, laid together; 1 on a dot, 0 between. `density` is a middling
+      dot's radius as a share of `size` (0.2). Leaves, flowers, pebbles, speckles."""
     if kind not in KINDS:
         raise ValueError(f"pattern: {kind!r} is none of {KINDS}")
     pair = _pair("pattern", "size", size)
@@ -256,12 +292,13 @@ def pattern(kind, size, octaves=1, seed=0, density=None, spread=180):
         raise ValueError("pattern: octaves must be a whole number from 1 to 10")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("pattern: seed must be an integer")
-    default = {"strands": 3, "bubbles": 0.85, "bricks": 0.08}.get(kind)
+    default = {"strands": 3, "bubbles": 0.85, "bricks": 0.08, "dots": 0.2}.get(kind)
     if density is not None and default is None:
         raise ValueError(f"pattern: density goes with strands, bubbles and bricks, not {kind!r}")
     density = default if density is None else density
     if (kind == "bubbles" and not 0 < density <= 1 or kind == "strands" and not 1 <= density <= 32
-            or kind == "bricks" and not 0 < density < 0.5):
+            or kind == "bricks" and not 0 < density < 0.5
+            or kind == "dots" and not 0 < density <= 0.5):
         raise ValueError(f"pattern: density={density!r} is out of range for {kind!r}")
     return Pattern([kind, *pair, octaves, seed, float(density or 0), float(spread)])
 
@@ -326,6 +363,31 @@ def texture(tile, height=None, color=None, roughness=None, px=512, flow=None, ti
     if flow is not None:
         spec["flow"] = _flow(flow)
     return Texture(json.loads(json.dumps(spec)))
+
+
+def _moved(spec, k, du, dv):
+    """A texture's spec with every pattern in it read `k` times larger and (du, dv) along."""
+    spec = json.loads(json.dumps(spec))
+
+    def move(pattern):
+        return ["shift", ["scale", pattern, float(k), float(k)], float(du), float(dv)]
+    for key in ("color", "tint", "roughness", "emission"):
+        if key in spec:
+            spec[key][0] = move(spec[key][0])
+    if "height" in spec:
+        spec["height"] = move(spec["height"])
+    for key in ("layers", "dabs"):
+        for entry in spec.get(key, []):
+            entry[0] = move(entry[0])
+    return spec
+
+
+def _turned(hex_colour, degrees, saturation, value):
+    """'#rrggbb' turned in hue by `degrees`, its saturation and value moved, held in range."""
+    import colorsys
+    h, s, v = colorsys.rgb_to_hsv(*(int(hex_colour[k:k + 2], 16) / 255 for k in (1, 3, 5)))
+    r, g, b = colorsys.hsv_to_rgb((h + degrees / 360) % 1, min(1, max(0, s + saturation)), min(1, max(0, v + value)))
+    return "#" + "".join(f"{round(c * 255):02x}" for c in (r, g, b))
 
 
 def _finite(verb, **values):
@@ -429,6 +491,29 @@ def _plates(x, y, n, seed):
             second = np.where(d < first, first, np.minimum(second, d))
             first = np.minimum(first, d)
     return np.clip((second - first) / 0.5, 0, 1)
+
+
+#: The dots' three scatterings: how far apart (a share of the size) and how large (a share of
+#: the middling radius).
+DOT_LAYERS = ((0.75, 0.55), (1.0, 1.0), (1.6, 1.55))
+
+
+def _dots(u, v, size, period, seed, radius):
+    """Dots of every size: in each scattering, 1 within its radius of the nearest cell point."""
+    out = np.zeros(np.broadcast(u, v).shape)
+    for k, (space, scale) in enumerate(DOT_LAYERS):
+        x, y, n, _ = _grid(u, v, (size[0] * space, size[1] * space), period)
+        i, j = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+        best = np.full(out.shape, np.inf)
+        for a in (-1, 0, 1):
+            for b in (-1, 0, 1):
+                ci, cj = _wrap(i + a, n[0]), _wrap(j + b, n[1])
+                dx = i + a + _unit(ci, cj, seed + 10 * k + 1) - x
+                dy = j + b + _unit(ci, cj, seed + 10 * k + 2) - y
+                best = np.minimum(best, dx * dx + dy * dy)
+        r = radius * scale / space
+        out = np.maximum(out, np.clip((r - np.sqrt(best)) / (0.12 * r) + 0.5, 0, 1))
+    return out
 
 
 def _bricks(u, v, size, period, seed, joint):
@@ -574,6 +659,8 @@ def evaluate(spec, u, v, period):
                 value = _scales(u, v, small, period)
             elif kind == "bricks":
                 value = _bricks(u, v, small, period, s, density)
+            elif kind == "dots":
+                value = _dots(u, v, small, period, s, density)
             elif kind == "creases":
                 value = _creases(x, y, n, s)
             else:

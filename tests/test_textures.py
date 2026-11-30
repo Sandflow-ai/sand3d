@@ -99,6 +99,13 @@ class Patterns(unittest.TestCase):
         none = textures.evaluate((s3d.pattern("perlin", 5) * 0).hatch(3).spec, u, v, [60, 60])
         self.assertLess(none.mean(), 0.05)
 
+    def test_dots_come_in_every_size(self):
+        u, v = np.meshgrid(np.linspace(0, 80, 640, endpoint=False), np.linspace(0, 80, 640, endpoint=False))
+        dots = textures.evaluate(s3d.pattern("dots", 8, density=0.2).spec, u, v, [80, 80]) > 0.5
+        self.assertTrue(0.1 < dots.mean() < 0.5, dots.mean())
+        widths = [len(r) for row in dots for r in "".join("1" if d else "0" for d in row).split("0") if r]
+        self.assertGreater(max(widths), 2.5 * np.median(widths))     # small and large dots alike
+
     def test_the_seed_sets_the_pattern(self):
         u, v = np.meshgrid(np.arange(20.0), np.arange(20.0))
         a, b, c = (s3d.pattern("perlin", 3, seed=s)(u + 0.3, v + 0.3) for s in (1, 1, 2))
@@ -126,7 +133,11 @@ class Patterns(unittest.TestCase):
                     lambda: s3d.pattern("perlin", 1).levels(1, 0), lambda: s3d.pattern("perlin", 1).steps(),
                     lambda: s3d.pattern("perlin", 1).steps(0.5, 0.2), lambda: s3d.pattern("perlin", 1).turn(45),
                     lambda: s3d.pattern("perlin", 1).scale(0), lambda: s3d.pattern("perlin", 1).shift(float("inf")),
-                    lambda: s3d.pattern("bricks", 5, density=0.6), lambda: s3d.pattern("perlin", 1).hatch(0),
+                    lambda: s3d.pattern("bricks", 5, density=0.6),
+                    lambda: s3d.pattern("dots", 5, density=0.8),
+                    lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).variants(0),
+                    lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).variants(3, size=1.5),
+                    lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).hue(float("nan")), lambda: s3d.pattern("perlin", 1).hatch(0),
                     lambda: s3d.pattern("perlin", 1).halftone(-1),
                     lambda: s3d.texture(10, emission=(s3d.pattern("perlin", 1), "#ff0000", 0)),
                     lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).layer(s3d.pattern("perlin", 1), -1, 1),
@@ -267,6 +278,30 @@ class Textures(unittest.TestCase):
         self.assertNotIn("dabs", flat.spec)
         tinted = s3d.texture(tile=20, px=16, height=0.1 * s3d.pattern("perlin", 5)).dab(s3d.pattern("cells", 5), "#ffffff")
         self.assertIn("tint", tinted.spec)
+
+    def test_hue_turns_the_texture_s_own_colours(self):
+        tex = s3d.texture(tile=20, px=16, color=(s3d.pattern("perlin", 5), "#ff0000", "#00ff00"))
+        tex = tex.dab(s3d.pattern("cells", 5), "#0000ff")
+        turned = tex.hue(120)
+        self.assertEqual(turned.spec["color"][1:], ["#00ff00", "#0000ff"])
+        self.assertEqual(turned.spec["dabs"][0][1], "#ff0000")
+        self.assertEqual(tex.spec["color"][1], "#ff0000")                 # a new texture
+        self.assertEqual(tex.hue(0, saturation=-1).spec["color"][1], "#ffffff")
+        tinted = s3d.texture(tile=20, px=16, tint=(s3d.pattern("perlin", 5), 0.8, 1.2))
+        self.assertEqual(tinted.hue(90).spec["tint"], tinted.spec["tint"])
+
+    def test_variants_differ_and_repeat(self):
+        tex = s3d.texture(tile=24, px=32, color=(s3d.pattern("cells", 6), "#204020", "#80c060"),
+                          height=0.1 * s3d.pattern("perlin", 6))
+        a, b = tex.variants(4, seed=3), tex.variants(4, seed=3)
+        self.assertIs(a[0], tex)
+        self.assertEqual([v.spec for v in a], [v.spec for v in b])
+        maps = [textures.maps(v.spec)["color"] for v in a]
+        for k in range(1, 4):
+            self.assertGreater(np.abs(maps[k].astype(int) - maps[0]).mean(), 2)
+        u, v = np.meshgrid(np.linspace(0, 24, 20, endpoint=False), np.linspace(0, 24, 20, endpoint=False))
+        moved = a[2].spec["color"][0]
+        self.assertLess(np.abs(textures.evaluate(moved, u, v, [24, 24]) - textures.evaluate(moved, u + 24, v - 24, [24, 24])).max(), 1e-9)
 
     def test_without_uvs_the_part_is_plain(self):
         ob = s3d.material(s3d.box("a", 50, 50, 50), "plastic",
