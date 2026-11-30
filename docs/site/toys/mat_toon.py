@@ -43,14 +43,18 @@ def woods():
 
 def barks():
     furrows = p("ridged", (12, 80), 2, 20).warp(p("perlin", (30, 90), 1, 21), 6)
-    plates = p("plates", (14, 30), 1, 30).warp(p("perlin", 14, 2, 31), 1.5)
+    # A maritime pine's: long plates up the trunk between dark fissures, on each a skin flaking
+    # off over a warmer layer, lighter where freshest; four tones of one warm brown.
+    pine_plates = p("plates", (9, 60), 1, 90).warp(p("perlin", (12, 40), 2, 91), 1.5).steps(0.2)
+    flakes = p("perlin", (7, 22), 2, 92).warp(p("perlin", 10, 1, 93), 1.5)
+    maritime = pine_plates * (1 / 3 + flakes.steps(0.1) / 3 + flakes.steps(0.5) / 3)
     dashes = p("strands", (20, 2.5), seed=40, density=2, spread=6)
     patches = p("perlin", 35, 2, 50)
     rings = p("perlin", (300, 7), 1, 51).warp(p("perlin", 40, 1, 52), 2)
     scales = p("plates", (16, 10), 1, 53)
     return {
         "oak bark": flat((60, 120), 1 - furrows.steps(0.55, 0.8), "#433428", "#584638", "#6e5a4a"),
-        "pine bark": flat((60, 120), plates.steps(0.12, 0.55), "#6e3420", "#b05a30", "#c9703f"),
+        "pine bark": flat((60, 120), maritime, "#2b1910", "#735443", "#9e664c", "#c78a67"),
         "birch bark": flat((60, 120), 1 - dashes.steps(0.15) - 0.5 * patches.steps(0.55),
                            "#3b3835", "#c8c4ba", "#f2efe6"),
         "beech bark": flat((60, 120), patches.steps(0.15), "#858c86", "#9aa19b"),
