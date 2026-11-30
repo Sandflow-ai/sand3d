@@ -23,9 +23,14 @@ KINDS = ("perlin", "ridged", "turbulence", "cells", "creases", "strands", "bubbl
          "scales")
 
 
+#: Half the width of a `steps` edge, in pattern values: hard, yet not a stair on the pixels.
+STEP_EDGE = 0.01
+
+
 class Pattern:
     """What `pattern` returns: a value at every point of a surface. `+ - * /` with numbers and
-    other patterns; `abs`, `min`, `max`, `clip`, `levels`, `warp`. Called with x, y (z is not
+    other patterns; `abs`, `min`, `max`, `clip`, `levels`, `steps`, `warp`, `shift`, `scale`,
+    `turn`. Called with x, y (z is not
     read), its value there, on the plane and not tiled: what `displace(noise=)` takes."""
 
     def __init__(self, spec):
@@ -84,6 +89,37 @@ class Pattern:
         if not low < high:
             raise ValueError(f"levels: low={low!r} is not under high={high!r}")
         return Pattern(["levels", self.spec, float(low), float(high)])
+
+    def steps(self, *at):
+        """Flat tones with hard edges: 0 below the first value of `at`, then up by an even step
+        at each one, 1 above the last; a toon look's bands. `steps(0.3, 0.7)` gives 0, 0.5, 1."""
+        if not at or any(isinstance(a, bool) or not isinstance(a, (int, float)) or not math.isfinite(a)
+                         for a in at):
+            raise ValueError(f"steps: {at!r} are not values to cut at")
+        if list(at) != sorted(at) or len(set(at)) != len(at):
+            raise ValueError(f"steps: {at!r} must rise")
+        out = self.levels(at[0] - STEP_EDGE, at[0] + STEP_EDGE)
+        for a in at[1:]:
+            out = out + self.levels(a - STEP_EDGE, a + STEP_EDGE)
+        return out if len(at) == 1 else out / len(at)
+
+    def shift(self, du, dv=0.0):
+        """Moved by `du` along U and `dv` along V (lengths): the same pattern, elsewhere."""
+        du, dv = _finite("shift", du=du, dv=dv)
+        return Pattern(["shift", self.spec, du, dv])
+
+    def scale(self, k):
+        """`k` times larger: every feature `k` times as far apart; a pair stretches U and V apart."""
+        pair = _pair("scale", "k", k)
+        return Pattern(["scale", self.spec, *pair])
+
+    def turn(self, angle):
+        """Turned by `angle` degrees, a quarter turn at a time (90, 180, 270, or their negatives),
+        so the pattern still tiles: what runs along U then runs along V."""
+        if isinstance(angle, bool) or not isinstance(angle, (int, float)) or angle % 90:
+            raise ValueError(f"turn: {angle!r} is not a multiple of 90 degrees")
+        quarters = int(angle // 90) % 4
+        return self if quarters == 0 else Pattern(["turn", self.spec, quarters])
 
     def warp(self, other, amount):
         """Read at points pushed about by `other`, up to `amount` (a length)."""
@@ -145,7 +181,7 @@ def pattern(kind, size, octaves=1, seed=0, density=None, spread=180):
     return Pattern([kind, *pair, octaves, seed, float(density or 0), float(spread)])
 
 
-def texture(tile, height=None, color=None, roughness=None, px=512, flow=None):
+def texture(tile, height=None, color=None, roughness=None, px=512, flow=None, tint=None):
     """What patterns do to a surface, over one `tile` (a length, or a pair along U and V).
 
     `height` is a pattern of heights, in program units: it turns the light as relief does,
@@ -156,7 +192,12 @@ def texture(tile, height=None, color=None, roughness=None, px=512, flow=None):
 
     `flow` sets the texture moving: (along U, along V) in program units a second, or one
     number along V. The GLB loops it, a whole number of tiles a loop, so it runs without a
-    seam: each speed is rounded to close the loop. Running water, drifting clouds, lava."""
+    seam: each speed is rounded to close the loop. Running water, drifting clouds, lava.
+
+    `tint` is (pattern, low, …, high), where `color` would be: factors on the material's own
+    colour at the pattern's values 0 to 1, evenly spaced; 1 keeps it, 0.8 darkens it, 1.3
+    lightens it. The same texture then dresses a red stone and a grey one, each in its colour.
+    `color` or `tint`, not both."""
     from .materials import _hex
     pair = _pair("texture", "tile", tile)
     spec = {"tile": pair, "px": px}
@@ -170,6 +211,14 @@ def texture(tile, height=None, color=None, roughness=None, px=512, flow=None):
         if not isinstance(color, (tuple, list)) or len(color) < 3 or not isinstance(color[0], Pattern):
             raise TypeError('texture: color is (pattern, "#low", …, "#high")')
         spec["color"] = [color[0].spec, *(_hex(c, "color") for c in color[1:])]
+    if tint is not None:
+        if color is not None:
+            raise ValueError("texture: color or tint, not both")
+        if (not isinstance(tint, (tuple, list)) or len(tint) < 3 or not isinstance(tint[0], Pattern)
+                or any(isinstance(f, bool) or not isinstance(f, (int, float)) or not 0 <= f < math.inf
+                       for f in tint[1:])):
+            raise TypeError("texture: tint is (pattern, low, …, high), factors of 0 or more")
+        spec["tint"] = [tint[0].spec, *(float(f) for f in tint[1:])]
     if roughness is not None:
         if (not isinstance(roughness, (tuple, list)) or len(roughness) != 3 or not isinstance(roughness[0], Pattern)
                 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1 for v in roughness[1:])):
@@ -180,6 +229,13 @@ def texture(tile, height=None, color=None, roughness=None, px=512, flow=None):
     if flow is not None:
         spec["flow"] = _flow(flow)
     return Texture(json.loads(json.dumps(spec)))
+
+
+def _finite(verb, **values):
+    for name, value in values.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"{verb}: {name}={value!r} is not a number")
+    return [float(v) for v in values.values()]
 
 
 def _flow(flow):
@@ -363,6 +419,18 @@ def evaluate(spec, u, v, period):
     if op == "levels":
         t = np.clip((evaluate(spec[1], u, v, period) - spec[2]) / (spec[3] - spec[2]), 0, 1)
         return t * t * (3 - 2 * t)
+    if op == "shift":
+        return evaluate(spec[1], u - spec[2], v - spec[3], period)
+    if op == "scale":
+        ku, kv = spec[2], spec[3]
+        return evaluate(spec[1], u / ku, v / kv, (period[0] / ku, period[1] / kv) if period else None)
+    if op == "turn":                  # a quarter turn counterclockwise: U goes to V
+        q = spec[2]
+        if q == 1:
+            return evaluate(spec[1], v, -u, (period[1], period[0]) if period else None)
+        if q == 2:
+            return evaluate(spec[1], -u, -v, period)
+        return evaluate(spec[1], -v, u, (period[1], period[0]) if period else None)
     if op == "warp":
         reach = spec[3]
         far = (0.37 * period[0], 0.61 * period[1]) if period else (91 * reach, 73 * reach)
@@ -434,6 +502,24 @@ def _mean(key):
     spec = json.loads(key)
     small = maps({"tile": spec["tile"], "px": 64, "color": spec["color"]})["color"]
     return "#" + "".join(f"{int(round(c)):02x}" for c in small.reshape(-1, 3).mean(axis=0))
+
+
+def tinted(spec, color):
+    """A texture's `tint` worked out on a material's colour ("#rrggbb"): the same texture with
+    the colours it gives that material, a `color` ramp, each factor applied in linear light and
+    held at white."""
+    from .materials import _linear
+    if "tint" not in spec:
+        return spec
+    base = _linear(color)[:3]
+    stops = []
+    for factor in spec["tint"][1:]:
+        linear = [min(1.0, c * factor) for c in base]
+        srgb = [12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055 for c in linear]
+        stops.append("#" + "".join(f"{round(c * 255):02x}" for c in srgb))
+    out = {k: v for k, v in spec.items() if k != "tint"}
+    out["color"] = [spec["tint"][0], *stops]
+    return out
 
 
 def mean_color(spec):

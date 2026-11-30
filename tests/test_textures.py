@@ -53,6 +53,31 @@ class Patterns(unittest.TestCase):
         # each row overlaps the next: no gap between scales
         self.assertEqual((values == 0).mean(), 0.0)
 
+    def test_steps_cut_flat_tones(self):
+        u, v = np.meshgrid(np.linspace(0, 40, 400, endpoint=False), np.zeros(2))
+        values = textures.evaluate(s3d.pattern("waves", 10).steps(-0.5, 0.5).spec, u, v, [40, 40])
+        flat = values[np.abs(values - np.round(values * 2) / 2) < 1e-9]
+        self.assertEqual(set(np.round(flat, 6)), {0.0, 0.5, 1.0})
+        self.assertGreater(flat.size, 0.9 * values.size)            # the edges are a hair wide
+
+    def test_shift_scale_and_turn_keep_the_tile(self):
+        u, v = np.meshgrid(np.linspace(0, 60, 30, endpoint=False), np.linspace(0, 40, 20, endpoint=False))
+        base = s3d.pattern("perlin", 7, octaves=2, seed=2)
+        for moved in (base.shift(3, -2), base.scale(2), base.scale((1, 3)), base.turn(90), base.turn(-90), base.turn(180)):
+            here = textures.evaluate(moved.spec, u, v, [60, 40])
+            there = textures.evaluate(moved.spec, u + 60, v - 40, [60, 40])
+            self.assertLess(np.abs(here - there).max(), 1e-9, moved.spec[0])
+
+    def test_shift_scale_and_turn_move_the_pattern(self):
+        x, y = np.meshgrid(np.arange(12.0) + 0.3, np.arange(9.0) + 0.6)
+        p = s3d.pattern("perlin", 5, seed=4)
+        self.assertLess(np.abs(p.shift(2, 1)(x, y) - p(x - 2, y - 1)).max(), 1e-12)
+        self.assertLess(np.abs(p.scale(3)(x, y) - p(x / 3, y / 3)).max(), 1e-12)
+        self.assertLess(np.abs(p.turn(90)(x, y) - p(y, -x)).max(), 1e-12)
+        stripes = s3d.pattern("waves", 4).turn(90)(x, y)
+        self.assertLess(np.ptp(stripes, axis=1).max(), 1e-12)        # waves now run along U, vary along V
+        self.assertIs(p.turn(360), p)
+
     def test_the_seed_sets_the_pattern(self):
         u, v = np.meshgrid(np.arange(20.0), np.arange(20.0))
         a, b, c = (s3d.pattern("perlin", 3, seed=s)(u + 0.3, v + 0.3) for s in (1, 1, 2))
@@ -77,11 +102,17 @@ class Patterns(unittest.TestCase):
         for bad in (lambda: s3d.pattern("marble", 3), lambda: s3d.pattern("perlin", 0), lambda: s3d.pattern("perlin", 3, octaves=0),
                     lambda: s3d.pattern("perlin", 3, density=2), lambda: s3d.pattern("bubbles", 3, density=2),
                     lambda: s3d.texture(tile=10), lambda: s3d.texture(tile=0, height=s3d.pattern("perlin", 1)),
-                    lambda: s3d.pattern("perlin", 1).levels(1, 0)):
+                    lambda: s3d.pattern("perlin", 1).levels(1, 0), lambda: s3d.pattern("perlin", 1).steps(),
+                    lambda: s3d.pattern("perlin", 1).steps(0.5, 0.2), lambda: s3d.pattern("perlin", 1).turn(45),
+                    lambda: s3d.pattern("perlin", 1).scale(0), lambda: s3d.pattern("perlin", 1).shift(float("inf")),
+                    lambda: s3d.texture(10, color=(s3d.pattern("perlin", 1), "#000000", "#ffffff"),
+                                        tint=(s3d.pattern("perlin", 1), 0.5, 1))):
             self.assertRaises(ValueError, bad)
         for bad in (lambda: s3d.texture(tile=10, height=1), lambda: s3d.texture(tile=10, color="#ffffff"),
                     lambda: s3d.texture(tile=10, roughness=(s3d.pattern("perlin", 1), 0, 2)),
-                    lambda: s3d.material(s3d.box("b", 1, 1, 1), "plastic", texture="wood")):
+                    lambda: s3d.material(s3d.box("b", 1, 1, 1), "plastic", texture="wood"),
+                    lambda: s3d.texture(10, tint=(s3d.pattern("perlin", 1), -1, 1)),
+                    lambda: s3d.texture(10, tint=("#ffffff", 1, 2))):
             self.assertRaises(TypeError, bad)
 
 
@@ -125,6 +156,25 @@ class Textures(unittest.TestCase):
         self.assertIn("KHR_texture_transform", pbr["baseColorTexture"]["extensions"])
         self.assertNotIn("extras", mat)
         self.assertFalse(any("extras" in x for x in j["images"]))
+
+    def test_a_tint_takes_each_material_s_colour(self):
+        rings = s3d.pattern("waves", 6)
+        stone = s3d.texture(tile=24, px=32, tint=(rings, 0.6, 1.0, 1.5))
+        red = s3d.unwrap(s3d.material(s3d.box("red", 30, 30, 30), "rock", color="#a03020", texture=stone))
+        grey = s3d.unwrap(s3d.at(s3d.material(s3d.box("grey", 30, 30, 30), "rock", color="#808080", texture=stone), x=50))
+        from sand3d import materials
+        looks = [materials.look(m.data.materials[0][materials.TAG]) for m in (red, grey)]
+        self.assertEqual([look["texture"]["color"][2] for look in looks], ["#a03020", "#808080"])   # factor 1
+        self.assertNotIn("tint", looks[0]["texture"])
+        r, g = (int(looks[0]["texture"]["color"][1][k:k + 2], 16) for k in (1, 3))
+        self.assertGreater(r, g)                                     # darker, still red
+        j = gltf(s3d.group("both", red, grey))
+        self.assertEqual(sum("baseColorTexture" in m["pbrMetallicRoughness"] for m in j["materials"]), 2)
+
+    def test_a_tint_needs_a_plain_colour(self):
+        tint = s3d.texture(tile=24, px=16, tint=(s3d.pattern("waves", 6), 0.8, 1.2))
+        with self.assertRaises(ValueError):
+            s3d.material(s3d.box("b", 9, 9, 9), "plastic", color=lambda x, y, z: (x / 9, 0.5, 0.5), texture=tint)
 
     def test_without_uvs_the_part_is_plain(self):
         ob = s3d.material(s3d.box("a", 50, 50, 50), "plastic",
