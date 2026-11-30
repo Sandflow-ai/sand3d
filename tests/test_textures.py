@@ -129,6 +129,8 @@ class Patterns(unittest.TestCase):
                     lambda: s3d.pattern("bricks", 5, density=0.6), lambda: s3d.pattern("perlin", 1).hatch(0),
                     lambda: s3d.pattern("perlin", 1).halftone(-1),
                     lambda: s3d.texture(10, emission=(s3d.pattern("perlin", 1), "#ff0000", 0)),
+                    lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).layer(s3d.pattern("perlin", 1), -1, 1),
+                    lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).bevel(1),
                     lambda: s3d.texture(10, color=(s3d.pattern("perlin", 1), "#000000", "#ffffff"),
                                         tint=(s3d.pattern("perlin", 1), 0.5, 1))):
             self.assertRaises(ValueError, bad)
@@ -137,7 +139,8 @@ class Patterns(unittest.TestCase):
                     lambda: s3d.material(s3d.box("b", 1, 1, 1), "plastic", texture="wood"),
                     lambda: s3d.texture(10, tint=(s3d.pattern("perlin", 1), -1, 1)),
                     lambda: s3d.texture(10, tint=("#ffffff", 1, 2)),
-                    lambda: s3d.texture(10, emission=("#ff0000",))):
+                    lambda: s3d.texture(10, emission=("#ff0000",)),
+                    lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).layer("#000000", 0, 1)):
             self.assertRaises(TypeError, bad)
 
 
@@ -211,6 +214,46 @@ class Textures(unittest.TestCase):
         glow = textures.maps(lava.spec)["emission"]
         self.assertEqual(glow[..., 2].max(), 0x20)                # the colour, where it glows
         self.assertEqual(glow.min(), 0)                           # and none on the plates
+
+    def test_layers_work_the_colour(self):
+        flat = s3d.texture(tile=20, px=32, color=(s3d.pattern("waves", 5) * 0, "#808080", "#808080"))
+        half = textures.maps(flat.layer(s3d.pattern("waves", 5) * 0 + 1, 1.0, 0.5).spec)["color"]
+        self.assertEqual(int(half[..., 0].mean()), 92)                # half of 0x80's light, back in sRGB
+        both = flat.layer(s3d.pattern("waves", 5) * 0, 0.5, 1).layer(s3d.pattern("waves", 5) * 0 + 1, 1, 2)
+        self.assertEqual(len(both.spec["layers"]), 2)
+        self.assertEqual(int(textures.maps(both.spec)["color"][..., 0].mean()), 0x80)
+        self.assertNotIn("layers", flat.spec)                          # a layer makes a new texture
+
+    def test_a_layer_on_a_texture_without_colour_works_the_material_s(self):
+        relief = s3d.texture(tile=20, px=16, height=0.1 * s3d.pattern("perlin", 5)).vary(60)
+        self.assertEqual(relief.spec["tint"], [0.0, 1.0, 1.0])
+        ob = s3d.unwrap(s3d.material(s3d.box("b", 20, 20, 20), "rock", color="#406080", texture=relief))
+        from sand3d import materials
+        self.assertEqual(materials.look(ob.data.materials[0][materials.TAG])["texture"]["color"][1:], ["#406080"] * 2)
+
+    def test_bevel_lights_the_tops_and_darkens_the_bottoms(self):
+        rows = s3d.pattern("waves", 10).turn(90).steps(0)               # bands along U, 10 apart up V
+        tex = s3d.texture(tile=40, px=200, color=(rows, "#606060", "#a0a0a0"))
+        plain = textures.maps(tex.spec)["color"][..., 0].astype(int)
+        raised = textures.maps(tex.bevel(1.2, 0.5).spec)["color"][..., 0].astype(int)
+        change = (raised - plain)[:, 0]                                # one column, up V
+        self.assertGreater(change.max(), 20)
+        self.assertLess(change.min(), -20)
+        self.assertGreater(np.mean(change == 0), 0.5)                  # only along the edges
+        lit = np.flatnonzero(change > 0)
+        self.assertGreater(plain[lit, 0].mean(), plain[:, 0].mean())   # the light edge is on the band
+
+    def test_vary_and_grain_keep_the_colour_on_the_whole(self):
+        tex = s3d.texture(tile=40, px=128, color=(s3d.pattern("waves", 10) * 0, "#7a6a5a", "#7a6a5a"))
+        for worked in (tex.vary(30, 0.2), tex.grain(1.5, 0.1)):
+            m = textures.maps(worked.spec)["color"][..., 1].astype(float)
+            self.assertGreater(m.std(), 1)
+            self.assertLess(abs(m.mean() - 0x6a), 6)
+
+    def test_a_worked_texture_goes_in_the_glb(self):
+        stone = s3d.texture(tile=24, px=32, tint=(s3d.pattern("plates", 6).steps(0.1), 0.7, 1.1)).bevel(0.5).grain(0.8)
+        j = gltf(s3d.unwrap(s3d.material(s3d.box("b", 30, 30, 30), "rock", color="#8a7a6a", texture=stone)))
+        self.assertIn("baseColorTexture", j["materials"][0]["pbrMetallicRoughness"])
 
     def test_without_uvs_the_part_is_plain(self):
         ob = s3d.material(s3d.box("a", 50, 50, 50), "plastic",

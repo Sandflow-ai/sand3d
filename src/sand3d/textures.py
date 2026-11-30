@@ -156,10 +156,56 @@ class Pattern:
 
 
 class Texture:
-    """What `texture` returns: what `material(texture=)` takes."""
+    """What `texture` returns: what `material(texture=)` takes. Its colour can be worked on:
+    `layer` lightens and darkens it by a pattern; `vary`, `grain` and `bevel` paint in what a
+    flat, toon light shows no more (tone changing over a wall, a material's grain, relief lit
+    from above)."""
 
     def __init__(self, spec):
         self.spec = spec
+
+    def layer(self, pattern, low, high):
+        """The colour times `low` where `pattern` is 0, `high` where it is 1, in between where it
+        is between: darkening under 1, lightening over it. Layers pile up, in the order given."""
+        if not isinstance(pattern, Pattern):
+            raise TypeError("layer: a pattern is expected")
+        low, high = _finite("layer", low=low, high=high)
+        if low < 0 or high < 0:
+            raise ValueError("layer: low and high are factors, 0 or more")
+        spec = json.loads(json.dumps(self.spec))
+        if "color" not in spec and "tint" not in spec:     # the material's own colour, worked on
+            spec["tint"] = [0.0, 1.0, 1.0]
+        spec.setdefault("layers", []).append([pattern.spec, low, high])
+        return Texture(spec)
+
+    def vary(self, size, amount=0.12):
+        """Tone changing slowly over the surface, `size` apart, by up to `amount` either way: no
+        two tiles alike, so the repeat is not seen."""
+        return self.layer(pattern("perlin", size, octaves=2, seed=9001).clip(-1, 1) * 0.5 + 0.5,
+                          1 - amount, 1 + amount)
+
+    def grain(self, size, amount=0.06):
+        """A fine speckle `size` across, by up to `amount` either way: the body of a material
+        seen up close, under flat tones."""
+        return self.layer(pattern("cells", size, seed=9002) * 0.5 + 0.5, 1 - amount, 1 + amount)
+
+    def bevel(self, depth, amount=0.25):
+        """Relief painted in, as light from above shows it: where the colour's pattern rises (a
+        shape seen against its gap) a light edge `depth` wide along its top, a dark one along its
+        bottom, by `amount`. V is up: walls unwrapped run it up the wall."""
+        shapes = self._shapes()
+        if shapes is None:
+            raise ValueError("bevel: the texture has no colour or tint pattern to raise")
+        depth, = _finite("bevel", depth=depth)
+        top = (shapes - shapes.shift(0, -depth)).clip(0, 1)
+        bottom = (shapes - shapes.shift(0, depth)).clip(0, 1)
+        return self.layer(top, 1, 1 + amount).layer(bottom, 1, 1 - amount)
+
+    def _shapes(self):
+        for key in ("color", "tint"):
+            if key in self.spec and isinstance(self.spec[key][0], list):
+                return Pattern(self.spec[key][0])
+        return None
 
 
 def _pair(verb, name, value):
@@ -540,7 +586,14 @@ def maps(spec):
         at = values * (len(stops) - 1)
         low = np.minimum(at.astype(int), len(stops) - 2)
         t = (at - low)[..., None]
-        out["color"] = np.round(stops[low] * (1 - t) + stops[low + 1] * t).astype(np.uint8)
+        colour = stops[low] * (1 - t) + stops[low + 1] * t
+        for pattern_spec, low_factor, high_factor in spec.get("layers", []):
+            light = np.clip(evaluate(pattern_spec, u, v, tile), 0, 1)
+            factor = low_factor + (high_factor - low_factor) * light
+            linear = np.where(colour <= 10.31475, colour / 3294.6, ((colour / 255 + 0.055) / 1.055) ** 2.4)
+            linear = np.clip(linear * factor[..., None], 0, 1)
+            colour = 255 * np.where(linear <= 0.0031308, 12.92 * linear, 1.055 * linear ** (1 / 2.4) - 0.055)
+        out["color"] = np.round(colour).astype(np.uint8)
     if "roughness" in spec:
         values = np.clip(evaluate(spec["roughness"][0], u, v, tile), 0, 1)
         low, high = spec["roughness"][1:]
@@ -594,7 +647,8 @@ def mean_color(spec):
 def _image(spec, name):
     """The Blender image of one map, made once per texture."""
     source = {"normal": "height"}.get(name, name)
-    spec = {k: v for k, v in spec.items() if k in ("tile", "px", source)}
+    keep = ("tile", "px", source, "layers") if name == "color" else ("tile", "px", source)
+    spec = {k: v for k, v in spec.items() if k in keep}
     key = json.dumps([name, spec], sort_keys=True)
     for image in bpy.data.images:
         if image.get("s3d~map") == key:
