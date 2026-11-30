@@ -41,25 +41,74 @@ def woods():
     }
 
 
-def barks():
-    furrows = p("ridged", (12, 80), 2, 20).warp(p("perlin", (30, 90), 1, 21), 6)
-    # A maritime pine's: long plates up the trunk between dark fissures, on each a skin flaking
-    # off over a warmer layer, lighter where freshest; four tones of one warm brown.
-    pine_plates = p("plates", (9, 60), 1, 90).warp(p("perlin", (12, 40), 2, 91), 1.5).steps(0.2)
-    flakes = p("perlin", (7, 22), 2, 92).warp(p("perlin", 10, 1, 93), 1.5)
-    maritime = pine_plates * (1 / 3 + flakes.steps(0.1) / 3 + flakes.steps(0.5) / 3)
-    dashes = p("strands", (20, 2.5), seed=40, density=2, spread=6)
-    patches = p("perlin", 35, 2, 50)
-    rings = p("perlin", (300, 7), 1, 51).warp(p("perlin", 40, 1, 52), 2)
-    scales = p("plates", (16, 10), 1, 53)
+#: How each of a bark's five variants differs from the first: its pattern drawn again from
+#: other seeds, a little larger or smaller, and its colours turned (degrees of hue, shares of
+#: saturation and of value).
+VARIANTS = [(1.0, 0, 0.0, 0.0), (0.9, -4, 0.06, 0.06), (1.12, 5, -0.05, -0.06),
+            (0.95, 2, -0.08, 0.03), (1.06, -3, 0.04, -0.04)]
+
+
+def turned(tones, hue, saturation, value):
+    """Colours turned a little: their hue by `hue` degrees, their saturation and value shifted."""
+    import colorsys
+    out = []
+    for tone in tones:
+        h, s, v = colorsys.rgb_to_hsv(*(int(tone[k:k + 2], 16) / 255 for k in (1, 3, 5)))
+        r, g, b = colorsys.hsv_to_rgb((h + hue / 360) % 1, min(1, max(0, s + saturation)), min(1, max(0, v + value)))
+        out.append("#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255)))
+    return out
+
+
+def barks(variant=0):
+    """Barks after photographs, each kept to four flat tones: an oak's long ridges, a maritime
+    pine's plates, a birch's dashes, a beech's moss, a willow's net of furrows, a palm's old leaf
+    bases, an acacia's flaking blocks. `variant`, 0 to 4, draws one of five of each."""
+    size, hue, saturation, value = VARIANTS[variant]
+    seed = 1000 * variant
+
+    def bark(pattern, *tones):
+        return flat((60, 120), pattern.scale(size), *turned(tones, hue, saturation, value))
+
+    # Oak: rough grey-brown blocks, narrow and long, stacked up the trunk, between deep dark
+    # furrows running its length, rusty along their edges.
+    blocks = p("plates", (6, 22), 1, seed + 1).warp(p("perlin", (14, 50), 2, seed + 2), 1.4)
+    furrow = p("ridged", (9, 110), 1, seed + 3).warp(p("perlin", (20, 60), 1, seed + 4), 1.5)
+    oak = (furrow.steps(0.62) * (1 - furrow.steps(0.8))) / 3 + blocks.steps(0.14) * (1 - furrow.steps(0.62)) * (
+        2 / 3 + p("perlin", (5, 12), 1, seed + 5).steps(0.1) / 3)
+    # Maritime pine: long plates up the trunk between dark fissures, on each a skin flaking off
+    # over a warmer layer, lighter where freshest.
+    flakes = p("perlin", (7, 22), 2, seed + 12).warp(p("perlin", 10, 1, seed + 13), 1.5)
+    pine = p("plates", (9, 60), 1, seed + 10).warp(p("perlin", (12, 40), 2, seed + 11), 1.5).steps(0.2) * (
+        1 / 3 + flakes.steps(0.1) / 3 + flakes.steps(0.5) / 3)
+    # Birch: cream skin, a few short black dashes across it, pink-grey where it peels, rough
+    # black patches.
+    dashes = p("strands", (12, 1.3), seed=seed + 20, density=1, spread=4).steps(0.3)
+    scars = p("perlin", (26, 16), 2, seed + 22).warp(p("perlin", 10, 1, seed + 23), 3).steps(0.5)
+    birch = (1 - dashes) * (1 - scars) * (1 - p("perlin", (45, 8), 2, seed + 21).steps(0.4) / 3)
+    # Beech: smooth grey mottled in three greys, a rare wrinkle across; moss in soft patches down
+    # the trunk, solid at heart, speckled at their edges, with lighter tufts.
+    patch = p("perlin", (16, 50), 2, seed + 32).warp(p("perlin", 18, 1, seed + 33), 3)
+    moss = patch.steps(0.17).max((patch + 0.35 * p("cells", 2.0, seed=seed + 34)).steps(0.25))
+    smooth = (1 - p("strands", (10, 0.8), seed=seed + 31, density=1, spread=4).steps(0.8)) * (
+        0.25 + 0.25 * p("perlin", (22, 34), 3, seed + 30).steps(-0.2, 0.25))
+    beech = smooth * (1 - moss) + moss * (0.75 + 0.25 * (p("cells", 2.5, seed=seed + 35) + 0.3 * patch).steps(0.75))
+    # Willow: a net of deep furrows in long diamonds, grey ridges, specks of lichen.
+    willow = p("plates", (8, 36), 1, seed + 40).warp(p("perlin", (10, 30), 2, seed + 41), 1.2).steps(0.16) * (
+        1 / 3 + p("perlin", (5, 20), 1, seed + 44).steps(0.0) / 3
+        + p("cells", 3, seed=seed + 42).steps(0.8) * p("perlin", 30, 1, seed + 43).steps(0.1) / 3)
+    # Palm: flat diamond leaf bases stacked in rows, each with a dark lower lip, cracked.
+    palm = p("scales", (22, 9), seed=seed + 50).steps(0.1, 0.5) * (1 - 0.5 * p("creases", (6, 3), 1, seed + 51).steps(0.6))
+    # Acacia: grey, in small blocks flaking off, dark between them.
+    acacia = p("plates", (6, 9), 1, seed + 60).warp(p("perlin", 8, 1, seed + 61), 0.8).steps(0.14) * (
+        1 / 3 + p("perlin", (6, 10), 2, seed + 62).steps(-0.1, 0.35) * 2 / 3)
     return {
-        "oak bark": flat((60, 120), 1 - furrows.steps(0.55, 0.8), "#433428", "#584638", "#6e5a4a"),
-        "pine bark": flat((60, 120), maritime, "#2b1910", "#735443", "#9e664c", "#c78a67"),
-        "birch bark": flat((60, 120), 1 - dashes.steps(0.15) - 0.5 * patches.steps(0.55),
-                           "#3b3835", "#c8c4ba", "#f2efe6"),
-        "beech bark": flat((60, 120), patches.steps(0.15), "#858c86", "#9aa19b"),
-        "palm bark": flat((60, 120), 0.5 * rings.steps(0.0) + 0.5 * scales.steps(0.25),
-                          "#5e4430", "#7a5a3e", "#957452"),
+        "oak bark": bark(oak, "#241c16", "#6a4a34", "#77695a", "#968a78"),
+        "pine bark": bark(pine, "#2b1910", "#735443", "#9e664c", "#c78a67"),
+        "birch bark": bark(birch, "#26221f", "#b8a69a", "#e2d8c4", "#f4efe4"),
+        "beech bark": bark(beech, "#5c5f5a", "#868984", "#a2a59f", "#56662f", "#7c8f45"),
+        "willow bark": bark(willow, "#2c2722", "#5c554a", "#7e766a", "#9aa284"),
+        "palm bark": bark(palm, "#3a2e24", "#7a6450", "#a28a6e"),
+        "acacia bark": bark(acacia, "#2e2a26", "#6a645c", "#8a8378", "#a8a094"),
     }
 
 
