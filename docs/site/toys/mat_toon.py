@@ -61,7 +61,7 @@ def turned(tones, hue, saturation, value):
 
 def barks(variant=0):
     """Barks after photographs, each kept to four flat tones: an oak's long ridges, a maritime
-    pine's plates, a birch's dashes, a beech's moss, a willow's net of furrows, a palm's old leaf
+    pine's plates, a birch's dashes, a beech's moss, a willow's net of furrows, a palm's fibrous leaf
     bases, an acacia's flaking blocks. `variant`, 0 to 4, draws one of five of each."""
     size, hue, saturation, value = VARIANTS[variant]
     seed = 1000 * variant
@@ -96,8 +96,11 @@ def barks(variant=0):
     willow = p("plates", (8, 36), 1, seed + 40).warp(p("perlin", (10, 30), 2, seed + 41), 1.2).steps(0.16) * (
         1 / 3 + p("perlin", (5, 20), 1, seed + 44).steps(0.0) / 3
         + p("cells", 3, seed=seed + 42).steps(0.8) * p("perlin", 30, 1, seed + 43).steps(0.1) / 3)
-    # Palm: flat diamond leaf bases stacked in rows, each with a dark lower lip, cracked.
-    palm = p("scales", (22, 9), seed=seed + 50).steps(0.1, 0.5) * (1 - 0.5 * p("creases", (6, 3), 1, seed + 51).steps(0.6))
+    # Palm: wavy bands of old leaf bases up the trunk, fibres hanging down each, a gap under
+    # each band; four close browns, so it does not flicker from afar.
+    band = p("waves", 14).turn(90).warp(p("perlin", (30, 12), 2, seed + 50), 3)
+    hanging = p("strands", (8, 0.7), seed=seed + 51, density=4, spread=12).turn(90)
+    palm = (1 - band.steps(0.55)) * (1 / 3 + band.steps(-0.3) / 3 + hanging.steps(0.25) / 3)
     # Acacia: grey, in small blocks flaking off, dark between them.
     acacia = p("plates", (6, 9), 1, seed + 60).warp(p("perlin", 8, 1, seed + 61), 0.8).steps(0.14) * (
         1 / 3 + p("perlin", (6, 10), 2, seed + 62).steps(-0.1, 0.35) * 2 / 3)
@@ -107,7 +110,7 @@ def barks(variant=0):
         "birch bark": bark(birch, "#26221f", "#b8a69a", "#e2d8c4", "#f4efe4"),
         "beech bark": bark(beech, "#5c5f5a", "#868984", "#a2a59f", "#56662f", "#7c8f45"),
         "willow bark": bark(willow, "#2c2722", "#5c554a", "#7e766a", "#9aa284"),
-        "palm bark": bark(palm, "#3a2e24", "#7a6450", "#a28a6e"),
+        "palm bark": bark(palm, "#4e3826", "#6a4c30", "#7e5e3c", "#94734d"),
         "acacia bark": bark(acacia, "#2e2a26", "#6a645c", "#8a8378", "#a8a094"),
     }
 
