@@ -122,6 +122,7 @@ taper(ob, s, axis="+Y")  # Scale across its own axis, from 1 at the near end to 
 smooth(ob, angle=55)  # Shade each descendant mesh by angle; 0 flat, 180 all smooth
 unwrap(ob, seam="+Y", margin=0.004, hidden=1)  # UVs by shape: planes, walls and cones unrolled, fillets on their wall; one upright atlas at one scale; walls open on the seam side; hidden scales what nothing outside sees; call last
 lay(ob, over, reach=None, *, step=None)  # Seat on a surface along own Z, retaining height above own Z=0
+cover(name, ob, thickness, direction="+Z", angle=50, seed=0)  # A closed layer on the faces looking one way (snow on top, moss on a side), swelling and thinning
 ```
 
 ## Frames, placement and distributions
