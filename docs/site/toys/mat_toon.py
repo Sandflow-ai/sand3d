@@ -151,11 +151,10 @@ def crystals():
 
 
 def precious():
-    """Gold, marble, scales and cut gems in flat tones: the sunken city's ruins and treasure."""
+    """Gold, marble and cut gems in flat tones: the sunken city's ruins and treasure."""
     glints = p("cells", 5, seed=150)
     sheen = p("perlin", (12, 40), 1, 151)
     veins = p("ridged", 80, 2, 152).warp(p("perlin", 50, 2, 153), 10)
-    scales = p("plates", (8, 6), 1, 154)
     facets = p("creases", 16, 1, 155)
 
     def cut(*tones):
@@ -165,11 +164,43 @@ def precious():
                      "#b07a1e", "#e0a832", "#ffe27a"),
         "marble": flat(100, 1 - 0.5 * step(veins, 0.75) - 0.5 * step(veins, 0.9),
                        "#8f8c88", "#dcd8d0", "#f8f5ef"),
-        "scales": flat((30, 40), 0.5 * step(scales, 0.08) + 0.5 * step(scales, 0.45),
-                       "#0f3c38", "#2a8c7e", "#7fd8c0"),
         "ruby": cut("#a3102a", "#d9264a", "#ff8aa0"),
         "sapphire": cut("#1a3f9e", "#2f62d6", "#8fb2ff"),
         "cut emerald": cut("#15804a", "#2fb86c", "#8af0b8"),
+    }
+
+
+def scales():
+    """Scales of every kind and colour in flat tones: fish scales overlapping in rows (a dark rim
+    where the next row covers them, a light heart), dragon scales split by cracks, small snake
+    scales under bands of markings, a mermaid's changing colour from scale to scale."""
+    fish = p("scales", (6, 4), seed=170)
+    dragon = p("plates", (8, 6), 1, 171)
+    snake = p("scales", (3, 2.2), seed=172)
+    bands = p("perlin", (60, 9), 1, 173).warp(p("perlin", 30, 1, 174), 4)
+    patches = p("perlin", 22, 1, 175)
+
+    def fish_scales(*tones):
+        return flat((30, 40), 0.5 * step(fish, 0.12) + 0.5 * step(fish, 0.6), *tones)
+
+    def dragon_scales(*tones):
+        return flat((30, 40), 0.5 * step(dragon, 0.08) + 0.5 * step(dragon, 0.45), *tones)
+
+    def snake_scales(*tones):
+        return flat((30, 40), 0.5 * step(snake, 0.15) + 0.5 * step(bands, 0.15), *tones)
+
+    mermaid = 0.25 * step(fish, 0.12) + 0.25 * step(fish, 0.6) + 0.5 * step(patches, 0.0)
+    return {
+        "gold fish scales": fish_scales("#a8641a", "#f0b034", "#ffe49a"),
+        "koi scales": fish_scales("#b8321a", "#f2683a", "#ffd2b8"),
+        "blue fish scales": fish_scales("#1a4fa8", "#3f8ef0", "#bfe0ff"),
+        "red dragon scales": dragon_scales("#3a0808", "#c8281e", "#ff7a4a"),
+        "green dragon scales": dragon_scales("#0c2a14", "#3f9a42", "#b8e87a"),
+        "black dragon scales": dragon_scales("#08080c", "#2c2c40", "#6a5a98"),
+        "green snake scales": snake_scales("#1f4a12", "#4f8a22", "#e8e05a"),
+        "coral snake scales": snake_scales("#a81c14", "#1a1414", "#f0c02c"),
+        "mermaid scales": flat((30, 40), mermaid, "#1f8a9a", "#5ad0c2", "#b07ad8", "#ff9ad0"),
+        "pearl scales": fish_scales("#c8c0b8", "#f0ebe4", "#ffffff"),
     }
 
 
@@ -247,14 +278,14 @@ def cliff(name, k):
 
 #: The pieces that wear a look other than their row's shape.
 SHAPES = {"cactus": trunk, "strata": cliff, "column stone": trunk, "mossy column": trunk,
-          "gold": ingot, "marble": plank, "scales": trunk}
+          "gold": ingot, "marble": plank}
 
 
 def toon():
     pitch, label_size = 140, 11
     rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal),
             (waters(), pool), (grounds(), pool), (foliage(), boulder), (ruins(), trunk),
-            (precious(), gem)]
+            (precious(), gem), (scales(), trunk)]
     columns = max(len(looks) for looks, _ in rows)
     frames = s3d.grid(columns, len(rows), pitch, -pitch)
     parts = []

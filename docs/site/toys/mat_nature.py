@@ -136,14 +136,12 @@ def crystals():
 
 
 def precious():
-    """Gold, marble, scales and three cut gems: the treasures and ruins of a sunken city."""
+    """Gold, marble and three cut gems: the treasures and ruins of a sunken city."""
     brushed = p("perlin", (0.6, 30), 2, 110)
     dents = p("cells", 12, 2, 111).levels(0.45, 0.95)
     tarnish = p("perlin", 22, 3, 112).levels(0.25, 0.75)
     veins = p("ridged", 45, 3, 120).warp(p("perlin", 35, 3, 121), 12).levels(0.7, 0.96)
     clouds = p("perlin", 60, 3, 122)
-    scales = p("plates", (7, 5), 1, 130)
-    sheen = p("perlin", 25, 2, 131)
     facets = p("creases", 10, 1, 140)
     fire = p("perlin", 18, 2, 141)
     silk = p("strands", (12, 0.8), seed=142, density=3, spread=60)
@@ -158,11 +156,6 @@ def precious():
             120, height=-0.05 * veins,
             color=(0.85 + 0.12 * clouds - 0.9 * veins, "#4a4a50", "#9a9894", "#e9e6df", "#fbf9f4"),
             roughness=(veins, 0.12, 0.3))),
-        "scales": ("leather", dict(roughness=0.4), s3d.texture(
-            (30, 40), height=0.8 * scales.levels(0, 0.5),
-            color=(scales.levels(0.02, 0.5) * (0.7 + 0.3 * sheen), "#0a2422", "#1f6f66", "#3fae96",
-                   "#a6ecd2"),
-            roughness=(scales.levels(0, 0.3), 0.6, 0.3))),
         "ruby": ("glass", dict(transmission=0.8, ior=1.77), s3d.texture(
             30, height=0.2 * facets,
             color=(0.55 + 0.45 * fire - 0.3 * silk, "#4a0510", "#b3122a", "#ff5a75"),
@@ -175,6 +168,54 @@ def precious():
             30, height=0.15 * facets,
             color=(0.6 + 0.4 * fire - 0.5 * garden, "#073a22", "#13804a", "#5fd895"),
             roughness=(garden, 0.02, 0.3))),
+    }
+
+
+def scales():
+    """Scales of every kind and colour. Fish scales overlap in staggered rows, each lit at its
+    heart and dark at the rim the next row covers; dragon scales are plates split by deep
+    cracks; snake scales are small, under bands of markings; a mermaid's shift their colour
+    across the skin."""
+    fish = p("scales", (6, 4), seed=160)
+    dragon = p("plates", (7, 5), 1, 161)
+    snake = p("scales", (3, 2.2), seed=162)
+    bands = p("perlin", (60, 9), 2, 163).warp(p("perlin", 30, 1, 164), 4).levels(0.1, 0.25)
+    shimmer = p("perlin", 40, 2, 165)
+    sheen = p("perlin", 25, 2, 166)
+
+    def fish_scales(*tones):
+        return ("leather", dict(roughness=0.35), s3d.texture(
+            (30, 40), height=0.5 * fish,
+            color=(fish.levels(0.0, 0.9) * (0.75 + 0.25 * sheen), *tones),
+            roughness=(fish, 0.55, 0.25)))
+
+    def dragon_scales(*tones):
+        return ("leather", dict(roughness=0.45), s3d.texture(
+            (30, 40), height=0.8 * dragon.levels(0, 0.5),
+            color=(dragon.levels(0.02, 0.5) * (0.7 + 0.3 * sheen), *tones),
+            roughness=(dragon.levels(0, 0.3), 0.7, 0.35)))
+
+    def snake_scales(*tones):
+        return ("leather", dict(roughness=0.4), s3d.texture(
+            (30, 40), height=0.3 * snake,
+            color=(0.15 + 0.45 * snake.levels(0.0, 1.0) + 0.4 * bands, *tones),
+            roughness=(snake, 0.6, 0.3)))
+
+    return {
+        "gold fish scales": fish_scales("#3a2006", "#a8641a", "#f0b034", "#ffe49a"),
+        "koi scales": fish_scales("#3a0a06", "#b8321a", "#f2683a", "#ffd2b8"),
+        "blue fish scales": fish_scales("#061a3a", "#1a4fa8", "#3f8ef0", "#bfe0ff"),
+        "red dragon scales": dragon_scales("#1e0404", "#7a1010", "#c8281e", "#ff7a4a"),
+        "green dragon scales": dragon_scales("#061a0c", "#1f5a2a", "#3f9a42", "#b8e87a"),
+        "black dragon scales": dragon_scales("#050507", "#1c1c26", "#3a3a52", "#8a7ab8"),
+        "green snake scales": snake_scales("#0c1f08", "#2f6a1c", "#6fae2e", "#e8e05a"),
+        "coral snake scales": snake_scales("#0a0606", "#a81c14", "#f0c02c", "#fff0b0"),
+        "mermaid scales": ("leather", dict(roughness=0.3), s3d.texture(
+            (30, 40), height=0.5 * fish,
+            color=(0.5 + 0.35 * shimmer + 0.15 * fish.levels(0.0, 1.0),
+                   "#1a2f6a", "#1f8a9a", "#5ad0c2", "#b07ad8", "#ff9ad0"),
+            roughness=(fish, 0.4, 0.15))),
+        "pearl scales": fish_scales("#7a7470", "#c8c0b8", "#f0ebe4", "#ffffff"),
     }
 
 
@@ -225,21 +266,21 @@ def gem(name, k):
     return s3d.hull(name, points)
 
 
-#: The precious row's pieces: an ingot of gold, a marble block, a scaled trunk, cut gems.
-PRECIOUS_SHAPES = {"gold": ingot, "marble": plank, "scales": trunk}
+#: The precious row's pieces: an ingot of gold, a marble block, cut gems.
+PRECIOUS_SHAPES = {"gold": ingot, "marble": plank}
 
 
 def nature():
     pitch, label_size = 140, 11
     rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal),
-            (precious(), gem)]
+            (precious(), gem), (scales(), trunk)]
     columns = max(len(looks) for looks, _ in rows)
     frames = s3d.grid(columns, len(rows), pitch, -pitch)
     parts = []
     for row, (looks, shape) in enumerate(rows):
         for k, (name, (kind, extra, tex)) in enumerate(looks.items()):
             frame = frames[row * columns + k]
-            make = PRECIOUS_SHAPES.get(name, shape) if row == len(rows) - 1 else shape
+            make = PRECIOUS_SHAPES.get(name, shape)
             tile = s3d.box("tile", pitch - 8, pitch - 8, 2)
             s3d.material(tile, "plastic", color="#667481")
             piece = make(name.replace(" ", "_"), k)

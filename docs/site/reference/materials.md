@@ -157,7 +157,7 @@ see: `texture`, `material`
 ::: fiche pattern
 sig: pattern(kind, size, octaves=1, seed=0, density=None, spread=180)
 what: A tileable pattern over a surface, in program units, that adds, multiplies and mixes like a number.
-param kind: perlin, ridged, turbulence and cells (noises in -1..1); creases (a crumpled sheet, in -1..1); strands (fibres, 1 on them, 0 between); bubbles (domes in staggered rows, 0 to 1); waves (a cosine along U); plates (cells split by straight cracks, 0 on a crack, 1 a quarter of a cell inside).
+param kind: perlin, ridged, turbulence and cells (noises in -1..1); creases (a crumpled sheet, in -1..1); strands (fibres, 1 on them, 0 between); bubbles (domes in staggered rows, 0 to 1); waves (a cosine along U); plates (cells split by straight cracks, 0 on a crack, 1 a quarter of a cell inside); scales (round scales in staggered, overlapping rows, 0 on a rim, 1 at the heart; size is across and row).
 param size: How far its features are apart, or a pair along U and V: brushed metal is perlin of size (40, 0.25).
 param octaves: 1 to 10; each one adds a copy half the size and half the strength.
 param seed: The same seed, the same pattern.
@@ -193,12 +193,14 @@ cells for its joints, ridged noise for its cracks and a broad noise for its stai
 fine speckles, sandstone stretched layers, and a mossy rock blends its moss in by a noise. Crystal
 is creases for its facets, over a tinted glass, with frost, veils or flaws in its roughness.
 Precious things too: gold is a metal brushed along one way, dented by cells and tarnished in its
-hollows; marble is ridged veins bent by a noise across a white stone; scales are `plates` raised
-on their own relief; ruby, sapphire and a cut emerald are creases over a dense glass, with silk
-or a jardin of flaws inside.
+hollows; marble is ridged veins bent by a noise across a white stone; ruby, sapphire and a cut
+emerald are creases over a dense glass, with silk or a jardin of flaws inside. Scales come in
+every colour: `scales` overlap in staggered rows for fish, koi, a mermaid's tail (its colour
+shifting by a noise) or pearl; small ones under bands of markings for snakes; `plates` with deep
+cracks for a dragon's hide.
 
 ::: example mat_nature
-note: Four woods, four barks, four stones, four crystals and six precious materials, each unwrapped and textured at its own scale.
+note: Four woods, four barks, four stones, four crystals, five precious materials and ten scales, each unwrapped and textured at its own scale.
 :::
 
 Water is a texture that flows. A pond drifts slowly with soft ripples, a river runs along its

@@ -19,7 +19,8 @@ from . import _core
 from .implicit import _mix
 
 #: The patterns, and the range of their values.
-KINDS = ("perlin", "ridged", "turbulence", "cells", "creases", "strands", "bubbles", "waves", "plates")
+KINDS = ("perlin", "ridged", "turbulence", "cells", "creases", "strands", "bubbles", "waves", "plates",
+         "scales")
 
 
 class Pattern:
@@ -111,7 +112,7 @@ def _pair(verb, name, value):
 
 
 def pattern(kind, size, octaves=1, seed=0, density=None, spread=180):
-    """A tileable pattern: perlin ridged turbulence cells creases strands bubbles waves plates.
+    """A tileable pattern: perlin ridged turbulence cells creases strands bubbles waves plates scales.
 
     `size` is how far its features are apart, in program units; a pair sets it along U and
     along V (a brushed metal is perlin of size (60, 0.2)). `octaves` adds as many finer copies,
@@ -125,7 +126,9 @@ def pattern(kind, size, octaves=1, seed=0, density=None, spread=180):
       the pitch a bubble takes (0.85);
     - "waves": a cosine along U, in -1..1;
     - "plates": cells split by straight cracks, 0 on a crack, rising to 1 a quarter of a cell
-      inside: bark, dried mud, cracked paint."""
+      inside: bark, dried mud, cracked paint;
+    - "scales": round scales in staggered rows, each row overlapping the one before it along V,
+      0 on a scale's rim, 1 at its heart: fish, snakes, a dragon's hide; `size` is (across, row)."""
     if kind not in KINDS:
         raise ValueError(f"pattern: {kind!r} is none of {KINDS}")
     pair = _pair("pattern", "size", size)
@@ -326,6 +329,26 @@ def _bubbles(u, v, size, period, density):
     return np.sqrt(np.clip(1 - np.clip(r, 0, 1) ** 3, 0, 1))
 
 
+def _scales(u, v, size, period):
+    """Rows of discs, each odd row shifted half a scale, drawn in row order so each covers the
+    rim of the row before it: what shows is arcs. Two rows per cell, so a period holds an even
+    number of rows and the shift repeats."""
+    x, y, _, _ = _grid(u, v, (size[0], 2 * size[1]), period)
+    rows = 2 * y
+    radius = 0.72
+    out = np.zeros(np.broadcast(x, rows).shape)
+    base = np.floor(rows)
+    for dj in (-1, 0, 1, 2):
+        j = base + dj
+        shift = 0.5 * np.mod(j, 2)
+        centre = np.floor(x - shift) + shift + 0.5
+        for di in (-1, 0, 1):
+            dx, dy = x - (centre + di), rows - j
+            reach = np.sqrt(dx * dx + dy * dy) / radius
+            out = np.where(reach < 1, 1 - reach * reach, out)
+    return out
+
+
 def evaluate(spec, u, v, period):
     """A pattern's values at points (u, v); `period` (along U, along V) makes it repeat."""
     if isinstance(spec, (int, float)):
@@ -363,6 +386,8 @@ def evaluate(spec, u, v, period):
                 value = _cells(x, y, n, s)
             elif kind == "plates":
                 value = _plates(x, y, n, s)
+            elif kind == "scales":
+                value = _scales(u, v, small, period)
             elif kind == "creases":
                 value = _creases(x, y, n, s)
             else:

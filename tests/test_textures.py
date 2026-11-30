@@ -21,7 +21,7 @@ def gltf(root):
 
 
 ALL = [("perlin", 4), ("ridged", 6), ("turbulence", (5, 2)), ("cells", 5), ("creases", 12), ("strands", (6, 0.5)),
-       ("bubbles", 10), ("waves", 7.5), ("plates", (8, 12))]
+       ("bubbles", 10), ("waves", 7.5), ("plates", (8, 12)), ("scales", (6, 4))]
 
 
 class Patterns(unittest.TestCase):
@@ -42,6 +42,16 @@ class Patterns(unittest.TestCase):
         self.assertEqual(values.max(), 1.0)
         cracks = (values < 0.1).mean()
         self.assertTrue(0.03 < cracks < 0.3, cracks)
+
+    def test_scales_overlap_in_rows(self):
+        u, v = np.meshgrid(np.linspace(0, 30, 300, endpoint=False), np.linspace(0, 20, 200, endpoint=False))
+        values = textures.evaluate(s3d.pattern("scales", (6, 4)).spec, u, v, [30, 20])
+        self.assertGreaterEqual(values.min(), 0.0)
+        self.assertGreater(values.max(), 0.95)
+        rims = (values < 0.15).mean()
+        self.assertTrue(0.05 < rims < 0.45, rims)
+        # each row overlaps the next: no gap between scales
+        self.assertEqual((values == 0).mean(), 0.0)
 
     def test_the_seed_sets_the_pattern(self):
         u, v = np.meshgrid(np.arange(20.0), np.arange(20.0))
