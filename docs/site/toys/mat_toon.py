@@ -115,26 +115,39 @@ def barks(variant=0):
     }
 
 
+def masses(size, seed):
+    """Three soft masses of tone, as a painter blocks a crown or a meadow in: 0, 0.5 and 1."""
+    return p("perlin", size, 2, seed).warp(p("perlin", size * 0.6, 1, seed + 1), size * 0.15).steps(-0.2, 0.25)
+
+
+def dots(spacing, radius, seed):
+    """Round dots of every size around `radius`, about `spacing` apart: three scatterings,
+    small, middling and large, laid together."""
+    out = None
+    for k, (space, size) in enumerate(((0.75, 0.55), (1.0, 1.0), (1.6, 1.55))):
+        layer = p("cells", spacing * space, seed=seed + 10 * k).steps(1 - 2 * radius * size / (spacing * space))
+        out = layer if out is None else out.max(layer)
+    return out
+
+
 def grounds():
-    """Ground and desert: grass, sand, cactus skin and the layered rock of cliffs."""
-    tufts = p("perlin", 60, 2, 90)
-    blades = p("cells", 6, seed=91)
-    ripples = p("waves", 10).warp(p("perlin", 40, 2, 92), 6)
-    dunes = p("perlin", 70, 1, 93)
+    """Ground and desert: grass, sand, cactus skin and the layered rock of cliffs. The ground is
+    painted as the crowns are: soft masses of tone and dots of every size; a meadow's grass has
+    a few flowers dabbed over it, the sand a scatter of pebbles, the snow its sparkles."""
     ribs = p("perlin", (5, 300), 1, 94).warp(p("perlin", 60, 1, 95), 1)
     spines = p("cells", 6, seed=96)
     strata = p("perlin", (400, 10), 2, 97).warp(p("perlin", 80, 1, 98), 6)
-    drifts = p("perlin", 60, 2, 99)
-    sparkles = p("cells", 4, seed=100)
     cracks = p("plates", 22, 1, 101).warp(p("perlin", 30, 1, 102), 2)
     stains = p("perlin", 50, 1, 103)
     return {
-        "grass": tinted(80, 0.5 * tufts.steps(0.05) + 0.5 * blades.steps(0.75), 0.73, 0.95, 1.32),
-        "sand": tinted(80, 0.5 * dunes.steps(0.0) + 0.5 * ripples.steps(0.7), 0.85, 0.99, 1.16),
+        "grass": tinted(80, masses(40, 104) * 2 / 3 + dots(6, 1.1, 105) / 3, 0.8, 0.93, 1.07, 1.24)
+        .dab(dots(26, 1.0, 106), "#f6f0c8").dab(dots(34, 1.0, 107), "#e9a8d6").dab(dots(40, 0.9, 108), "#f4cf4a"),
+        "sand": tinted(80, 1 / 3 + masses(70, 109) / 3 + dots(9, 0.8, 110) / 3, 0.82, 0.92, 1.0, 1.08),
         "cactus": tinted((60, 120), 0.5 * ribs.steps(0.0) + 0.5 * spines.steps(0.8), 0.59, 0.8, 1.61),
         "strata": tinted(80, strata.steps(-0.2, 0.25), 0.62, 0.93, 1.45),
-        "snow": tinted(80, 0.5 * drifts.steps(-0.1) + 0.5 * sparkles.steps(0.85), 0.78, 1.01, 1.21),
-        "canyon floor": tinted(80, 0.5 * cracks.steps(0.08) + 0.5 * stains.steps(0.2), 0.5, 1.0, 1.5),
+        "snow": tinted(80, masses(60, 111) * 2 / 3 + dots(7, 0.5, 112) / 3, 0.86, 0.95, 1.03, 1.15),
+        "canyon floor": tinted(80, 0.5 * cracks.steps(0.08) + 0.25 * stains.steps(0.2) + 0.25 * masses(50, 113),
+                               0.72, 1.0, 1.22),
     }
 
 
@@ -157,19 +170,6 @@ def foliage():
     palm = spotted((9, 30), p("perlin", (0.8, 40), 1, 51).steps(0.3), 53)
     shrub = spotted(8, p("cells", 1.6, seed=61).steps(0.45), 63)
     crown = (0.82, 1.0, 1.4)
-
-    def masses(size, seed):
-        """Three soft masses of tone, as a painter blocks a crown in."""
-        return p("perlin", size, 2, seed).warp(p("perlin", size * 0.6, 1, seed + 1), size * 0.15).steps(-0.2, 0.25)
-
-    def dots(spacing, radius, seed):
-        """Round dots of every size around `radius`, about `spacing` apart: three scatterings,
-        small, middling and large, laid together."""
-        out = None
-        for k, (space, size) in enumerate(((0.75, 0.55), (1.0, 1.0), (1.6, 1.55))):
-            layer = p("cells", spacing * space, seed=seed + 10 * k).steps(1 - 2 * radius * size / (spacing * space))
-            out = layer if out is None else out.max(layer)
-        return out
 
     painted = masses(24, 81)
     broad = tinted(60, painted * 2 / 3 + dots(4, 1.0, 82) * painted.steps(0.4) / 3, 0.7, 0.92, 1.18, 1.5)
