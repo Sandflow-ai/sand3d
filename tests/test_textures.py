@@ -21,7 +21,7 @@ def gltf(root):
 
 
 ALL = [("perlin", 4), ("ridged", 6), ("turbulence", (5, 2)), ("cells", 5), ("creases", 12), ("strands", (6, 0.5)),
-       ("bubbles", 10), ("waves", 7.5), ("plates", (8, 12)), ("scales", (6, 4))]
+       ("bubbles", 10), ("waves", 7.5), ("plates", (8, 12)), ("bricks", (13, 7)), ("scales", (6, 4))]
 
 
 class Patterns(unittest.TestCase):
@@ -78,6 +78,27 @@ class Patterns(unittest.TestCase):
         self.assertLess(np.ptp(stripes, axis=1).max(), 1e-12)        # waves now run along U, vary along V
         self.assertIs(p.turn(360), p)
 
+    def test_bricks_lay_a_running_bond(self):
+        u, v = np.meshgrid(np.linspace(0, 80, 400, endpoint=False) + 0.01, np.linspace(0, 40, 200, endpoint=False) + 0.01)
+        values = textures.evaluate(s3d.pattern("bricks", (20, 10), density=0.1).spec, u, v, [80, 40])
+        joints = values == 0
+        self.assertTrue(0.08 < joints.mean() < 0.2, joints.mean())
+        self.assertTrue(((values == 0) | ((values >= 0.6) & (values <= 1))).all())
+        row = values[30]                                      # one row: a joint every 20
+        other = values[80]                                    # the next row: half a brick along
+        starts = lambda r: set(np.flatnonzero((r[1:] > 0) & (r[:-1] == 0)) // 50)
+        self.assertNotEqual(starts(row), starts(other))
+
+    def test_hatch_and_halftone_follow_the_pattern(self):
+        u, v = np.meshgrid(np.linspace(0, 60, 300, endpoint=False), np.linspace(0, 60, 300, endpoint=False))
+        for draw in (lambda p: p.hatch(3), lambda p: p.hatch(3, cross=False), lambda p: p.halftone(4)):
+            light, dark = (textures.evaluate(draw(s3d.pattern("waves", 1e6) * 0 + level).spec, u, v, [60, 60]).mean()
+                           for level in (0.2, 0.8))
+            self.assertLess(light, dark)
+            self.assertLess(light, 0.5)
+        none = textures.evaluate((s3d.pattern("perlin", 5) * 0).hatch(3).spec, u, v, [60, 60])
+        self.assertLess(none.mean(), 0.05)
+
     def test_the_seed_sets_the_pattern(self):
         u, v = np.meshgrid(np.arange(20.0), np.arange(20.0))
         a, b, c = (s3d.pattern("perlin", 3, seed=s)(u + 0.3, v + 0.3) for s in (1, 1, 2))
@@ -105,6 +126,9 @@ class Patterns(unittest.TestCase):
                     lambda: s3d.pattern("perlin", 1).levels(1, 0), lambda: s3d.pattern("perlin", 1).steps(),
                     lambda: s3d.pattern("perlin", 1).steps(0.5, 0.2), lambda: s3d.pattern("perlin", 1).turn(45),
                     lambda: s3d.pattern("perlin", 1).scale(0), lambda: s3d.pattern("perlin", 1).shift(float("inf")),
+                    lambda: s3d.pattern("bricks", 5, density=0.6), lambda: s3d.pattern("perlin", 1).hatch(0),
+                    lambda: s3d.pattern("perlin", 1).halftone(-1),
+                    lambda: s3d.texture(10, emission=(s3d.pattern("perlin", 1), "#ff0000", 0)),
                     lambda: s3d.texture(10, color=(s3d.pattern("perlin", 1), "#000000", "#ffffff"),
                                         tint=(s3d.pattern("perlin", 1), 0.5, 1))):
             self.assertRaises(ValueError, bad)
@@ -112,7 +136,8 @@ class Patterns(unittest.TestCase):
                     lambda: s3d.texture(tile=10, roughness=(s3d.pattern("perlin", 1), 0, 2)),
                     lambda: s3d.material(s3d.box("b", 1, 1, 1), "plastic", texture="wood"),
                     lambda: s3d.texture(10, tint=(s3d.pattern("perlin", 1), -1, 1)),
-                    lambda: s3d.texture(10, tint=("#ffffff", 1, 2))):
+                    lambda: s3d.texture(10, tint=("#ffffff", 1, 2)),
+                    lambda: s3d.texture(10, emission=("#ff0000",))):
             self.assertRaises(TypeError, bad)
 
 
@@ -175,6 +200,17 @@ class Textures(unittest.TestCase):
         tint = s3d.texture(tile=24, px=16, tint=(s3d.pattern("waves", 6), 0.8, 1.2))
         with self.assertRaises(ValueError):
             s3d.material(s3d.box("b", 9, 9, 9), "plastic", color=lambda x, y, z: (x / 9, 0.5, 0.5), texture=tint)
+
+    def test_a_glb_carries_the_glow(self):
+        cracks = s3d.pattern("plates", 8).steps(0.1)
+        lava = s3d.texture(tile=24, px=32, color=(cracks, "#ff5010", "#2a2420"), emission=(1 - cracks, "#ff6020", 4))
+        j = gltf(s3d.unwrap(s3d.material(s3d.box("lava", 30, 30, 10), "rock", texture=lava)))
+        mat, = j["materials"]
+        self.assertIn("emissiveTexture", mat)
+        self.assertEqual(mat["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"], 4)
+        glow = textures.maps(lava.spec)["emission"]
+        self.assertEqual(glow[..., 2].max(), 0x20)                # the colour, where it glows
+        self.assertEqual(glow.min(), 0)                           # and none on the plates
 
     def test_without_uvs_the_part_is_plain(self):
         ob = s3d.material(s3d.box("a", 50, 50, 50), "plastic",

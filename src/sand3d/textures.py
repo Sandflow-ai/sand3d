@@ -20,7 +20,7 @@ from .implicit import _mix
 
 #: The patterns, and the range of their values.
 KINDS = ("perlin", "ridged", "turbulence", "cells", "creases", "strands", "bubbles", "waves", "plates",
-         "scales")
+         "scales", "bricks")
 
 
 #: Half the width of a `steps` edge, in pattern values: hard, yet not a stair on the pixels.
@@ -30,7 +30,7 @@ STEP_EDGE = 0.01
 class Pattern:
     """What `pattern` returns: a value at every point of a surface. `+ - * /` with numbers and
     other patterns; `abs`, `min`, `max`, `clip`, `levels`, `steps`, `warp`, `shift`, `scale`,
-    `turn`. Called with x, y (z is not
+    `turn`, and drawn as ink with `hatch` and `halftone`. Called with x, y (z is not
     read), its value there, on the plane and not tiled: what `displace(noise=)` takes."""
 
     def __init__(self, spec):
@@ -103,6 +103,29 @@ class Pattern:
             out = out + self.levels(a - STEP_EDGE, a + STEP_EDGE)
         return out if len(at) == 1 else out / len(at)
 
+    def hatch(self, spacing, cross=True):
+        """Ink lines `spacing` apart, as an engraver or a comic draws shade: 1 on a line, 0
+        between, the lines thicker where the pattern is higher (0 none, 1 solid), along V; with
+        `cross`, a second set along U where it passes 0.5, so the darks cross-hatch."""
+        spacing, = _finite("hatch", spacing=spacing)
+        if spacing <= 0:
+            raise ValueError("hatch: spacing must be more than 0")
+        ink = self.clip(0, 1)
+        lines = (pattern("waves", spacing) + 2 * ink - 1.02).steps(0)
+        if cross:
+            dark = (2 * ink - 1).clip(0, 1)
+            lines = lines.max((pattern("waves", spacing).turn(90) + 2 * dark - 1.02).steps(0))
+        return lines
+
+    def halftone(self, spacing):
+        """Printed dots `spacing` apart in staggered rows, as a comic or a poster prints shade:
+        1 on a dot, 0 between, each dot as large as the pattern is high there (0 none, 1 full)."""
+        spacing, = _finite("halftone", spacing=spacing)
+        if spacing <= 0:
+            raise ValueError("halftone: spacing must be more than 0")
+        dome = pattern("bubbles", spacing, density=1.0)
+        return (dome + self.clip(0, 1) - 1.0).steps(0)
+
     def shift(self, du, dv=0.0):
         """Moved by `du` along U and `dv` along V (lengths): the same pattern, elsewhere."""
         du, dv = _finite("shift", du=du, dv=dv)
@@ -164,7 +187,10 @@ def pattern(kind, size, octaves=1, seed=0, density=None, spread=180):
     - "plates": cells split by straight cracks, 0 on a crack, rising to 1 a quarter of a cell
       inside: bark, dried mud, cracked paint;
     - "scales": round scales in staggered rows, each row overlapping the one before it along V,
-      0 on a scale's rim, 1 at its heart: fish, snakes, a dragon's hide; `size` is (across, row)."""
+      0 on a scale's rim, 1 at its heart: fish, snakes, a dragon's hide; `size` is (across, row);
+    - "bricks": a running bond, each row half a brick along from the last: 0 in the joints, a
+      shade of its own (0.6 to 1) on each brick; `size` is (length, height), `density` the
+      joint's width as a share of the height (0.08). Walls, paving, parquet, tiles."""
     if kind not in KINDS:
         raise ValueError(f"pattern: {kind!r} is none of {KINDS}")
     pair = _pair("pattern", "size", size)
@@ -172,16 +198,17 @@ def pattern(kind, size, octaves=1, seed=0, density=None, spread=180):
         raise ValueError("pattern: octaves must be a whole number from 1 to 10")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("pattern: seed must be an integer")
-    default = {"strands": 3, "bubbles": 0.85}.get(kind)
+    default = {"strands": 3, "bubbles": 0.85, "bricks": 0.08}.get(kind)
     if density is not None and default is None:
-        raise ValueError(f"pattern: density goes with strands and bubbles, not {kind!r}")
+        raise ValueError(f"pattern: density goes with strands, bubbles and bricks, not {kind!r}")
     density = default if density is None else density
-    if kind == "bubbles" and not 0 < density <= 1 or kind == "strands" and not 1 <= density <= 32:
+    if (kind == "bubbles" and not 0 < density <= 1 or kind == "strands" and not 1 <= density <= 32
+            or kind == "bricks" and not 0 < density < 0.5):
         raise ValueError(f"pattern: density={density!r} is out of range for {kind!r}")
     return Pattern([kind, *pair, octaves, seed, float(density or 0), float(spread)])
 
 
-def texture(tile, height=None, color=None, roughness=None, px=512, flow=None, tint=None):
+def texture(tile, height=None, color=None, roughness=None, px=512, flow=None, tint=None, emission=None):
     """What patterns do to a surface, over one `tile` (a length, or a pair along U and V).
 
     `height` is a pattern of heights, in program units: it turns the light as relief does,
@@ -197,7 +224,11 @@ def texture(tile, height=None, color=None, roughness=None, px=512, flow=None, ti
     `tint` is (pattern, low, …, high), where `color` would be: factors on the material's own
     colour at the pattern's values 0 to 1, evenly spaced; 1 keeps it, 0.8 darkens it, 1.3
     lightens it. The same texture then dresses a red stone and a grey one, each in its colour.
-    `color` or `tint`, not both."""
+    `color` or `tint`, not both.
+
+    `emission` is (pattern, "#colour") or (pattern, "#colour", strength): light the surface
+    gives off, the colour where the pattern is 1, none where it is 0; `strength` (1) above 1 for
+    glare. Lava between cracks, runes, glowing veins."""
     from .materials import _hex
     pair = _pair("texture", "tile", tile)
     spec = {"tile": pair, "px": px}
@@ -219,13 +250,21 @@ def texture(tile, height=None, color=None, roughness=None, px=512, flow=None, ti
                        for f in tint[1:])):
             raise TypeError("texture: tint is (pattern, low, …, high), factors of 0 or more")
         spec["tint"] = [tint[0].spec, *(float(f) for f in tint[1:])]
+    if emission is not None:
+        if (not isinstance(emission, (tuple, list)) or len(emission) not in (2, 3)
+                or not isinstance(emission[0], Pattern)):
+            raise TypeError('texture: emission is (pattern, "#colour") or (pattern, "#colour", strength)')
+        strength = emission[2] if len(emission) == 3 else 1.0
+        if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not 0 < strength < math.inf:
+            raise ValueError(f"texture: emission strength={strength!r} must be more than 0")
+        spec["emission"] = [emission[0].spec, _hex(emission[1], "emission"), float(strength)]
     if roughness is not None:
         if (not isinstance(roughness, (tuple, list)) or len(roughness) != 3 or not isinstance(roughness[0], Pattern)
                 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1 for v in roughness[1:])):
             raise TypeError("texture: roughness is (pattern, low, high), low and high from 0 to 1")
         spec["roughness"] = [roughness[0].spec, float(roughness[1]), float(roughness[2])]
     if len(spec) == 2:
-        raise ValueError("texture: give a height, a color or a roughness")
+        raise ValueError("texture: give a height, a color, a tint, an emission or a roughness")
     if flow is not None:
         spec["flow"] = _flow(flow)
     return Texture(json.loads(json.dumps(spec)))
@@ -332,6 +371,25 @@ def _plates(x, y, n, seed):
             second = np.where(d < first, first, np.minimum(second, d))
             first = np.minimum(first, d)
     return np.clip((second - first) / 0.5, 0, 1)
+
+
+def _bricks(u, v, size, period, seed, joint):
+    """A running bond: rows of bricks, every other row half a brick along; 0 in the joints, a
+    shade per brick. Tiled, it lays an even number of rows, so the bond meets itself."""
+    if period is None:
+        length, height = size
+        x, y, n = u / length, v / height, (None, None)
+    else:
+        n = (max(1, round(period[0] / size[0])), 2 * max(1, round(period[1] / (2 * size[1]))))
+        length, height = period[0] / n[0], period[1] / n[1]
+        x, y = u * n[0] / period[0], v * n[1] / period[1]
+    j = np.floor(y).astype(np.int64)
+    along = x + 0.5 * np.mod(j, 2)
+    i = np.floor(along).astype(np.int64)
+    fx, fy = along - i, y - j
+    gap = np.minimum(np.minimum(fx, 1 - fx) * length / height, np.minimum(fy, 1 - fy))
+    shade = 0.6 + 0.4 * _unit(_wrap(i, n[0]), _wrap(j, n[1]), seed)
+    return np.where(gap < joint / 2, 0.0, shade)
 
 
 def _creases(x, y, n, seed):
@@ -456,6 +514,8 @@ def evaluate(spec, u, v, period):
                 value = _plates(x, y, n, s)
             elif kind == "scales":
                 value = _scales(u, v, small, period)
+            elif kind == "bricks":
+                value = _bricks(u, v, small, period, s, density)
             elif kind == "creases":
                 value = _creases(x, y, n, s)
             else:
@@ -468,7 +528,7 @@ def evaluate(spec, u, v, period):
 # ---------------------------------------------------------------- maps
 
 def maps(spec):
-    """The maps of a texture: {"color", "roughness", "normal"}, uint8, the first row at V = 0."""
+    """The maps of a texture: {"color", "roughness", "normal", "emission"}, uint8, the first row at V = 0."""
     tile, px = spec["tile"], spec["px"]
     u = (np.arange(px) + 0.5) / px * tile[0]
     v = (np.arange(px) + 0.5) / px * tile[1]
@@ -494,6 +554,10 @@ def maps(spec):
         n = np.stack((-dx, -dy, np.ones_like(h)), axis=2)
         n /= np.sqrt((n * n).sum(axis=2, keepdims=True))
         out["normal"] = np.round(127.5 + 127.5 * n).astype(np.uint8)
+    if "emission" in spec:
+        values = np.clip(evaluate(spec["emission"][0], u, v, tile), 0, 1)
+        glow = np.array([int(spec["emission"][1][k:k + 2], 16) for k in (1, 3, 5)], float)
+        out["emission"] = np.round(values[..., None] * glow).astype(np.uint8)
     return out
 
 
@@ -538,7 +602,7 @@ def _image(spec, name):
     data = maps(spec)[name]
     px = spec["px"]
     image = bpy.data.images.new(f"{name} map", px, px, alpha=False)
-    image.colorspace_settings.name = "sRGB" if name == "color" else "Non-Color"
+    image.colorspace_settings.name = "sRGB" if name in ("color", "emission") else "Non-Color"
     flat = np.ones((px, px, 4), np.float32)
     flat[..., :3] = data / np.float32(255)
     image.pixels.foreach_set(flat.ravel())
@@ -569,6 +633,9 @@ def dress(mat, spec, side):
         split = tree.nodes.new("ShaderNodeSeparateColor")
         tree.links.new(node("roughness").outputs["Color"], split.inputs["Color"])
         tree.links.new(split.outputs["Green"], bsdf.inputs["Roughness"])
+    if "emission" in spec:
+        tree.links.new(node("emission").outputs["Color"], bsdf.inputs["Emission Color"])
+        bsdf.inputs["Emission Strength"].default_value = spec["emission"][2]
     if "height" in spec:
         bend = tree.nodes.new("ShaderNodeNormalMap")
         tree.links.new(node("normal").outputs["Color"], bend.inputs["Color"])
