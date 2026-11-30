@@ -121,13 +121,8 @@ def masses(size, seed):
 
 
 def dots(spacing, radius, seed):
-    """Round dots of every size around `radius`, about `spacing` apart: three scatterings,
-    small, middling and large, laid together."""
-    out = None
-    for k, (space, size) in enumerate(((0.75, 0.55), (1.0, 1.0), (1.6, 1.55))):
-        layer = p("cells", spacing * space, seed=seed + 10 * k).steps(1 - 2 * radius * size / (spacing * space))
-        out = layer if out is None else out.max(layer)
-    return out
+    """Round dots of every size around `radius`, about `spacing` apart: sand3d's dots."""
+    return p("dots", spacing, seed=seed, density=radius / spacing)
 
 
 def grounds():
