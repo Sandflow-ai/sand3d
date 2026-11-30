@@ -140,7 +140,8 @@ class Patterns(unittest.TestCase):
                     lambda: s3d.texture(10, tint=(s3d.pattern("perlin", 1), -1, 1)),
                     lambda: s3d.texture(10, tint=("#ffffff", 1, 2)),
                     lambda: s3d.texture(10, emission=("#ff0000",)),
-                    lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).layer("#000000", 0, 1)):
+                    lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).layer("#000000", 0, 1),
+                    lambda: s3d.texture(10, height=s3d.pattern("perlin", 1)).dab("#000000", "#ffffff")):
             self.assertRaises(TypeError, bad)
 
 
@@ -254,6 +255,18 @@ class Textures(unittest.TestCase):
         stone = s3d.texture(tile=24, px=32, tint=(s3d.pattern("plates", 6).steps(0.1), 0.7, 1.1)).bevel(0.5).grain(0.8)
         j = gltf(s3d.unwrap(s3d.material(s3d.box("b", 30, 30, 30), "rock", color="#8a7a6a", texture=stone)))
         self.assertIn("baseColorTexture", j["materials"][0]["pbrMetallicRoughness"])
+
+    def test_a_dab_lays_its_own_colour(self):
+        flat = s3d.texture(tile=20, px=64, color=(s3d.pattern("waves", 5) * 0, "#204020", "#204020"))
+        dotted = flat.dab(s3d.pattern("cells", 5).steps(0.6), "#ff80c0")
+        m = textures.maps(dotted.spec)["color"].reshape(-1, 3)
+        pink = (m == [0xff, 0x80, 0xc0]).all(axis=1)
+        green = (m == [0x20, 0x40, 0x20]).all(axis=1)
+        self.assertGreater(pink.mean(), 0.02)
+        self.assertGreater(green.mean(), 0.5)
+        self.assertNotIn("dabs", flat.spec)
+        tinted = s3d.texture(tile=20, px=16, height=0.1 * s3d.pattern("perlin", 5)).dab(s3d.pattern("cells", 5), "#ffffff")
+        self.assertIn("tint", tinted.spec)
 
     def test_without_uvs_the_part_is_plain(self):
         ob = s3d.material(s3d.box("a", 50, 50, 50), "plastic",

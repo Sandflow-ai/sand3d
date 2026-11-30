@@ -178,6 +178,18 @@ class Texture:
         spec.setdefault("layers", []).append([pattern.spec, low, high])
         return Texture(spec)
 
+    def dab(self, pattern, colour):
+        """`colour` ("#rrggbb") laid over the texture where `pattern` is 1, mixed in where it is
+        between: touches of a colour of their own, flowers on a crown, whatever its colour."""
+        from .materials import _hex
+        if not isinstance(pattern, Pattern):
+            raise TypeError("dab: a pattern is expected")
+        spec = json.loads(json.dumps(self.spec))
+        if "color" not in spec and "tint" not in spec:
+            spec["tint"] = [0.0, 1.0, 1.0]
+        spec.setdefault("dabs", []).append([pattern.spec, _hex(colour, "dab")])
+        return Texture(spec)
+
     def vary(self, size, amount=0.12):
         """Tone changing slowly over the surface, `size` apart, by up to `amount` either way: no
         two tiles alike, so the repeat is not seen."""
@@ -593,6 +605,10 @@ def maps(spec):
             linear = np.where(colour <= 10.31475, colour / 3294.6, ((colour / 255 + 0.055) / 1.055) ** 2.4)
             linear = np.clip(linear * factor[..., None], 0, 1)
             colour = 255 * np.where(linear <= 0.0031308, 12.92 * linear, 1.055 * linear ** (1 / 2.4) - 0.055)
+        for pattern_spec, hex_colour in spec.get("dabs", []):
+            touch = np.clip(evaluate(pattern_spec, u, v, tile), 0, 1)[..., None]
+            paint = np.array([int(hex_colour[k:k + 2], 16) for k in (1, 3, 5)], float)
+            colour = colour * (1 - touch) + paint * touch
         out["color"] = np.round(colour).astype(np.uint8)
     if "roughness" in spec:
         values = np.clip(evaluate(spec["roughness"][0], u, v, tile), 0, 1)
@@ -647,7 +663,7 @@ def mean_color(spec):
 def _image(spec, name):
     """The Blender image of one map, made once per texture."""
     source = {"normal": "height"}.get(name, name)
-    keep = ("tile", "px", source, "layers") if name == "color" else ("tile", "px", source)
+    keep = ("tile", "px", source, "layers", "dabs") if name == "color" else ("tile", "px", source)
     spec = {k: v for k, v in spec.items() if k in keep}
     key = json.dumps([name, spec], sort_keys=True)
     for image in bpy.data.images:

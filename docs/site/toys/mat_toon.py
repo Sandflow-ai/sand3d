@@ -105,13 +105,13 @@ def barks(variant=0):
     acacia = p("plates", (6, 9), 1, seed + 60).warp(p("perlin", 8, 1, seed + 61), 0.8).steps(0.14) * (
         1 / 3 + p("perlin", (6, 10), 2, seed + 62).steps(-0.1, 0.35) * 2 / 3)
     return {
-        "oak bark": bark(oak, "#241c16", "#6a4a34", "#77695a", "#968a78"),
+        "oak bark": bark(oak, "#4a3a2e", "#5f4b3b", "#6e6052", "#82766a"),
         "pine bark": bark(pine, "#2b1910", "#735443", "#9e664c", "#c78a67"),
         "birch bark": bark(birch, "#26221f", "#b8a69a", "#e2d8c4", "#f4efe4"),
         "beech bark": bark(beech, "#5c5f5a", "#868984", "#a2a59f", "#56662f", "#7c8f45"),
-        "willow bark": bark(willow, "#2c2722", "#5c554a", "#7e766a", "#9aa284"),
+        "willow bark": bark(willow, "#4a443c", "#5c554a", "#6e675c", "#848a74"),
         "palm bark": bark(palm, "#4e3826", "#6a4c30", "#7e5e3c", "#94734d"),
-        "acacia bark": bark(acacia, "#2e2a26", "#6a645c", "#8a8378", "#a8a094"),
+        "acacia bark": bark(acacia, "#55504a", "#6a645c", "#7c766c", "#928b80"),
     }
 
 
@@ -139,8 +139,10 @@ def grounds():
 
 
 def foliage():
-    """Leaves after Eyvind Earle (Sleeping Beauty): a dark crown, large lighter spots on it, and
-    small points lighter still inside the spots, shaped by the tree: round spots for an oak,
+    """Broad leaves as a painter blocks them in: three masses of tone, light dots of every size
+    where they are lit; a blossoming crown with flowers dabbed over it in colours of their own.
+    The rest after Eyvind Earle (Sleeping Beauty): a dark crown, large lighter spots on it, and
+    small points lighter still inside the spots, shaped by the tree:
     tall ones with strokes for a pine, tiers for a fir, long ones lined for a palm's fronds,
     flat ones in layers for an acacia, small sparse ones for a shrub. Each in the tree's own
     colour: the crown a little darker, the spots as it is, the points lighter."""
@@ -148,7 +150,6 @@ def foliage():
         spots = p("bubbles", spot, density=0.9).warp(p("perlin", 10, 1, seed), 1.6).steps(0.45)
         return 0.5 * spots + 0.5 * spots * points
 
-    oak = spotted(15, (p("cells", 2, seed=11) + 0.25 * p("perlin", 8, 1, 12)).steps(0.5), 13)
     pine = spotted((11, 26), p("perlin", (1.2, 9), 1, 21).steps(0.35), 23)
     acacia = spotted((26, 10), p("cells", 2.6, seed=31).steps(0.5), 33)
     tier = p("perlin", (300, 9), 1, 41).warp(p("perlin", 30, 1, 42), 2).steps(0.0)
@@ -156,8 +157,25 @@ def foliage():
     palm = spotted((9, 30), p("perlin", (0.8, 40), 1, 51).steps(0.3), 53)
     shrub = spotted(8, p("cells", 1.6, seed=61).steps(0.45), 63)
     crown = (0.82, 1.0, 1.4)
+
+    def masses(size, seed):
+        """Three soft masses of tone, as a painter blocks a crown in."""
+        return p("perlin", size, 2, seed).warp(p("perlin", size * 0.6, 1, seed + 1), size * 0.15).steps(-0.2, 0.25)
+
+    def dots(spacing, radius, seed):
+        """Round dots of every size around `radius`, about `spacing` apart: three scatterings,
+        small, middling and large, laid together."""
+        out = None
+        for k, (space, size) in enumerate(((0.75, 0.55), (1.0, 1.0), (1.6, 1.55))):
+            layer = p("cells", spacing * space, seed=seed + 10 * k).steps(1 - 2 * radius * size / (spacing * space))
+            out = layer if out is None else out.max(layer)
+        return out
+
+    painted = masses(24, 81)
+    broad = tinted(60, painted * 2 / 3 + dots(4, 1.0, 82) * painted.steps(0.4) / 3, 0.7, 0.92, 1.18, 1.5)
     return {
-        "leaves": tinted(60, oak, *crown),
+        "leaves": broad,
+        "blossom": broad.dab(dots(10, 1.1, 83), "#fff4f7").dab(dots(13, 0.9, 84), "#c9457a"),
         "needles": tinted(60, pine, *crown),
         "acacia leaves": tinted(60, acacia, *crown),
         "fir needles": tinted(60, fir, *crown),
