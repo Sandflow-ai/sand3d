@@ -266,6 +266,7 @@ def scales():
         "black dragon scales": dragon_scales("#08080c", "#2c2c40", "#6a5a98"),
         "green snake scales": snake_scales("#1f4a12", "#4f8a22", "#e8e05a"),
         "coral snake scales": snake_scales("#a81c14", "#1a1414", "#f0c02c"),
+        "sand lizard scales": snake_scales("#6e3e1c", "#c27a38", "#f2c47e"),
         "mermaid scales": flat((30, 40), mermaid, "#1f8a9a", "#5ad0c2", "#b07ad8", "#ff9ad0"),
         "pearl scales": fish_scales("#c8c0b8", "#f0ebe4", "#ffffff"),
     }
