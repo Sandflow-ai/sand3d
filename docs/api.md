@@ -350,7 +350,7 @@ Export: GLB carries `KHR_materials_volume`, `KHR_materials_ior` and transmission
 metres, thickness in mesh units). **glTF has no ratified scattering**: a scattering medium exports its
 total extinction as volume attenuation, so a GLB viewer, and Blender after reimport, show smoke or fog
 as a dark medium. USD Preview Surface carries IOR and coat, transmission as `opacity * (1 -
-transmission)`, no volume or sheen: fully transmitting water, glass, smoke or fog can be invisible.
+0.8 * transmission)`, no refraction, volume or sheen: fully transmitting glass or water stays faintly visible.
 IFC carries surface colour, transparency `max(1-opacity, .85*transmission)` and GLASS reflectance. OBJ
 carries diffuse colours in a companion MTL, URDF colour and opacity, STL nothing.
 

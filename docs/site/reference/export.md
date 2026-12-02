@@ -41,7 +41,7 @@ These formats describe geometry and kinematics. Masses, friction, effort limits 
 
 ### Materials across formats {#materials}
 
-GLB carries transmission, KHR_materials_ior and KHR_materials_volume; distances are world metres, thickness mesh units. Scattering becomes total extinction, not real scattering. USD Preview Surface retains IOR and coat, no volume or sheen, and maps transmission to opacity × (1 − transmission); fully transmitting parts may disappear. IFC uses surface colour, GLASS reflectance and transparency max(1 − opacity, .85 × transmission).
+GLB carries transmission, KHR_materials_ior and KHR_materials_volume; distances are world metres, thickness mesh units. Scattering becomes total extinction, not real scattering. USD Preview Surface retains IOR and coat, no volume or sheen, and maps transmission to opacity × (1 − 0.8 × transmission), without refraction; fully transmitting parts stay faintly visible. IFC uses surface colour, GLASS reflectance and transparency max(1 − opacity, .85 × transmission).
 
 OBJ, URDF and USD replace colour functions with their area-weighted linear mean. OBJ writes the callable mean as an MTL diffuse colour, not vertex colour; plain preset colours are currently omitted. URDF stores colour and opacity; STL stores none. See [media and thickness](reference/materials#thickness) before choosing a format for glass, water or smoke.
 

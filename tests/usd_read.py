@@ -13,6 +13,15 @@ import sys
 from pxr import Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdValidation
 
 
+def value(v):
+    """An attribute's value as JSON: a token reads as its text, not its letters — a
+    token comes back a string, which has a length, so `list` would spell it out one
+    character at a time."""
+    if isinstance(v, str):
+        return v
+    return list(v) if hasattr(v, "__len__") else v
+
+
 def rows(m):
     """A Gf.Matrix4d (row vectors) as rows acting on columns."""
     return [[m[c][r] for c in range(4)] for r in range(4)]
@@ -73,15 +82,13 @@ def main(path):
             out["lights"][str(prim.GetPath())] = {
                 "type": prim.GetTypeName(), "world": rows(cache.GetLocalToWorldTransform(prim)),
                 "schemas": [s for s in prim.GetAppliedSchemas() if s != "LightAPI"],
-                **{a.GetName(): (list(v) if hasattr(v, "__len__") else v)
-                   for a in prim.GetAuthoredAttributes() if not a.GetName().startswith("xformOp")
-                   for v in [a.Get()]}}
+                **{a.GetName(): value(a.Get())
+                   for a in prim.GetAuthoredAttributes() if not a.GetName().startswith("xformOp")}}
         elif prim.IsA(UsdShade.Shader):
             shader = UsdShade.Shader(prim)
             out["materials"][str(prim.GetParent().GetPath())] = {
                 "id": shader.GetIdAttr().Get(),
-                **{i.GetBaseName(): (list(v) if hasattr(v, "__len__") else v)
-                   for i in shader.GetInputs() for v in [i.Get()]}}
+                **{i.GetBaseName(): value(i.Get()) for i in shader.GetInputs()}}
     json.dump(out, sys.stdout)
 
 
