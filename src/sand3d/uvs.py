@@ -23,6 +23,13 @@ import numpy as np
 from . import _core
 from ._surface import meshes
 
+try:  # the as-rigid-as-possible system factorized once and solved directly; without scipy, conjugate gradients
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import factorized
+    SPARSE = True
+except ImportError:
+    SPARSE = False
+
 #: Face attribute: the island of a face. Object property: what `unwrap` chose for the part.
 ISLAND, REPORT = ".s3d_island", "s3d~unwrap"
 UV = "UVMap"
@@ -144,14 +151,21 @@ class _Island:
     def upright(self):
         """Turn the island so that what goes up in the world goes up in it, its corner at 0."""
         s, up = self.surface, np.zeros(2)
+        turns, frames, areas, by_size = [], [], [], {}      # each face's turn onto its UVs, faces of a size at once
+        for f in self.faces:
+            by_size.setdefault(len(s.faces[f]), []).append(f)
+        for faces in by_size.values():
+            flat = [s.flat(f) for f in faces]
+            uv = np.array([[self.uv[l] for l in s.faces[f]] for f in faces])
+            turns.append(_turns(np.array([x for x, _ in flat]), uv))
+            frames.append(np.array([frame for _, frame in flat]))
+            areas.append(s.area[faces])
+        turns, frames, areas = np.concatenate(turns), np.concatenate(frames), np.concatenate(areas)
+        total = float(areas.sum())
         for axis in (np.array((0.0, 0.0, 1.0)), np.array((0.0, 1.0, 0.0)), np.array((1.0, 0.0, 0.0))):
-            total = 0.0
-            for f in self.faces:
-                flat, frame = s.flat(f)
-                turn = _turn(flat, [self.uv[l] for l in s.faces[f]])
-                d = frame @ axis                             # the axis on the face's own plane
-                up += s.area[f] * np.array((turn[0] * d[0] - turn[1] * d[1], turn[1] * d[0] + turn[0] * d[1]))
-                total += s.area[f]
+            d = frames @ axis                                # the axis on each face's own plane
+            up = (areas[:, None] * np.stack((turns[:, 0] * d[:, 0] - turns[:, 1] * d[:, 1],
+                                             turns[:, 1] * d[:, 0] + turns[:, 0] * d[:, 1]), 1)).sum(axis=0)
             if np.hypot(*up) > 0.2 * total:
                 break
             up[:] = 0.0
@@ -260,16 +274,27 @@ class _Surface:
 
     def flat(self, f):
         """A face in its own plane: its corners, and the 2 x 3 frame of that plane."""
-        if f not in self._flat:
-            p = self.points[self.vert[self.faces[f]]]
-            sides = np.roll(p, -1, axis=0) - p
-            n = self.normal[f]
-            x = sides[int(np.argmax((sides ** 2).sum(axis=1)))]
-            x = x - n * (x @ n)
-            x = x / max(np.linalg.norm(x), 1e-12)
-            frame = np.array((x, np.cross(n, x)))
-            self._flat[f] = ((p - p[0]) @ frame.T, frame)
+        if not self._flat:
+            self._flat = self._flats()
         return self._flat[f]
+
+    def _flats(self):
+        """Every face in its own plane, the faces of as many corners at once: {face: (corners, frame)}. The plane's X
+        is the face's longest side, laid flat on it."""
+        by_size, out = {}, {}
+        for f, loops in enumerate(self.faces):
+            by_size.setdefault(len(loops), []).append(f)
+        for faces in by_size.values():
+            p = self.points[self.vert[np.array([self.faces[f] for f in faces])]]
+            sides = np.roll(p, -1, axis=1) - p
+            n = self.normal[faces]
+            x = sides[np.arange(len(faces)), np.argmax((sides ** 2).sum(axis=2), axis=1)]
+            x = x - n * (x * n).sum(axis=1, keepdims=True)
+            x = x / np.maximum(np.linalg.norm(x, axis=1), 1e-12)[:, None]
+            frames = np.stack((x, np.cross(n, x)), 1)
+            flats = np.einsum("fkc,fdc->fkd", p - p[:, :1], frames)
+            out.update(zip(faces, zip(flats, frames)))
+        return out
 
     def length(self, l):
         return float(np.linalg.norm(self.points[self.vert[l]] - self.points[self.vert[self.next[l]]]))
@@ -321,20 +346,21 @@ class _Surface:
     def defect(self, faces):
         """The total angle by which the inner points of a surface miss a full turn."""
         wedge, n = self.wedges(faces)
-        inner = [True] * n
-        angle = [0.0] * n
         joined = set()
         for l in self.pairs(faces):
             joined |= {l, self.twin[l]}
+        inner, angle, by_size = np.ones(n, bool), np.zeros(n), {}
         for f in faces:
-            p = self.flat(f)[0]
-            for i, l in enumerate(self.faces[f]):
-                a, b = p[i - 1] - p[i], p[(i + 1) % len(p)] - p[i]
-                turn = math.atan2(b[0] * a[1] - b[1] * a[0], a @ b) % (2 * math.pi)
-                angle[wedge[l]] += turn
-                if l not in joined or self.prev[l] not in joined:
-                    inner[wedge[l]] = False
-        return sum(abs(2 * math.pi - a) for a, i in zip(angle, inner) if i)
+            by_size.setdefault(len(self.faces[f]), []).append(f)
+        for group in by_size.values():                       # each corner's angle, the faces of a size at once
+            p = np.array([self.flat(f)[0] for f in group])
+            a, b = np.roll(p, 1, axis=1) - p, np.roll(p, -1, axis=1) - p
+            turn = np.arctan2(b[..., 0] * a[..., 1] - b[..., 1] * a[..., 0], (a * b).sum(axis=2)) % (2 * math.pi)
+            loops = [l for f in group for l in self.faces[f]]
+            ids = np.array([wedge[l] for l in loops])
+            np.add.at(angle, ids, turn.ravel())
+            inner[ids[[l not in joined or self.prev[l] not in joined for l in loops]]] = False
+        return float(np.abs(2 * math.pi - angle[inner]).sum())
 
     def kind(self, faces):
         n, a = self.normal[faces], self.area[faces]
@@ -739,12 +765,7 @@ class _Surface:
         i, j = ids[:, [0, 1, 2]].ravel(), ids[:, [1, 2, 0]].ravel()
         w = cot.ravel()
         side = (rest[:, [0, 1, 2]] - rest[:, [1, 2, 0]]).reshape(-1, 2)
-        diagonal = np.bincount(i, w, n) + np.bincount(j, w, n)
-        diagonal = np.where(diagonal > 1e-9, diagonal, 1.0)
-
-        def apply(v):
-            d = w * (v[i] - v[j])
-            return np.bincount(i, d, n) - np.bincount(j, d, n)
+        solve = _system(i, j, w, n, free, x)
         reach = float(np.ptp(x, axis=0).max())
         for _ in range(rounds):
             before = x.copy()
@@ -754,9 +775,8 @@ class _Surface:
             size = np.maximum(np.hypot(c, s), 1e-12)
             c, s = np.repeat(c / size, 3), np.repeat(s / size, 3)
             turned = np.stack((c * side[:, 0] - s * side[:, 1], s * side[:, 0] + c * side[:, 1]), axis=1)
-            for k in range(2):
-                b = np.bincount(i, w * turned[:, k], n) - np.bincount(j, w * turned[:, k], n)
-                x[:, k] = _solve(apply, b, x[:, k], free, diagonal)
+            b = np.stack([np.bincount(i, w * t, n) - np.bincount(j, w * t, n) for t in turned.T], 1)
+            x = solve(b, x)
             if np.abs(x - before).max() < 2e-5 * reach:
                 break
         return {l: tuple(x[k]) for l, k in wedge.items()}
@@ -913,13 +933,14 @@ def _cross(a, b):
     return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
 
 
-def _turn(flat, uv):
-    """The turn (cos, sin) that best takes a face's own corners onto its UVs."""
-    p = np.array(flat) - np.mean(flat, axis=0)
-    q = np.array(uv) - np.mean(uv, axis=0)
-    c, s = float((p * q).sum()), float(_cross(p, q).sum())
-    size = math.hypot(c, s)
-    return (c / size, s / size) if size > 1e-12 else (1.0, 0.0)
+def _turns(flat, uv):
+    """The turn (cos, sin) that best takes each face's own corners onto its UVs: faces of as many corners, (m, k, 2)."""
+    p, q = flat - flat.mean(axis=1, keepdims=True), uv - uv.mean(axis=1, keepdims=True)
+    c, s = (p * q).sum(axis=(1, 2)), _cross(p, q).sum(axis=1)
+    size = np.hypot(c, s)
+    ok = size > 1e-12
+    size = np.where(ok, size, 1.0)
+    return np.stack((np.where(ok, c / size, 1.0), np.where(ok, s / size, 0.0)), 1)
 
 
 def _stretch(rest, uv):
@@ -945,6 +966,34 @@ def _stretch(rest, uv):
             bool((_cross(jx, jy) <= 0).any()))
 
 
+def _system(i, j, w, n, free, x):
+    """The as-rigid-as-possible system of the sides (i, j) weighted `w`, on the free unknowns, the others held where
+    `x` has them -> solve(b, x): x with its free rows for the right-hand sides `b`, both columns at once. Its matrix
+    is the same every round: factorized once (`SPARSE`), else solved by conjugate gradients."""
+    held = ~free
+    if SPARSE:
+        matrix = coo_matrix((np.r_[w, w, -w, -w], (np.r_[i, j, i, j], np.r_[i, j, j, i])), shape=(n, n)).tocsr()
+        factor = factorized(matrix[free][:, free].tocsc())
+        beside = matrix[free][:, held]
+
+        def solve(b, x):
+            x = x.copy()
+            right = b[free] - beside @ x[held]
+            x[free] = np.stack([factor(right[:, k]) for k in range(2)], 1)
+            return x
+        return solve
+    diagonal = np.bincount(i, w, n) + np.bincount(j, w, n)
+    diagonal = np.where(diagonal > 1e-9, diagonal, 1.0)
+
+    def apply(v):
+        d = w * (v[i] - v[j])
+        return np.bincount(i, d, n) - np.bincount(j, d, n)
+
+    def solve(b, x):
+        return np.stack([_solve(apply, b[:, k], x[:, k], free, diagonal) for k in range(2)], 1)
+    return solve
+
+
 def _solve(apply, b, x, free, diagonal):
     """Conjugate gradients on the free unknowns, from `x`."""
     r = np.where(free, b - apply(x), 0.0)
@@ -968,24 +1017,52 @@ def _solve(apply, b, x, free, diagonal):
 
 
 def _raster(triangles, cell, shape, count=False):
-    """Cells whose centre a triangle covers (`count`: how many do), and every cell of its corners."""
+    """Cells whose centre a triangle covers (`count`: how many do), and every cell of its corners.
+
+    The small triangles all at once, each cell of each one's box a candidate tested against its three sides; a
+    large one alone, its box a grid of its own (a few large ones would make millions of candidates)."""
+    t = np.asarray(triangles, float).reshape(-1, 3, 2)
+    low = np.floor(t.min(axis=1) / cell).astype(np.int64)
+    high = np.minimum(np.floor(t.max(axis=1) / cell).astype(np.int64) + 1, (shape[1], shape[0]))
+    wide, tall = np.maximum(high - low, 0).T
+    many = wide * tall
+    large = many > LARGE
     grid = np.zeros(shape, np.int32)
-    for t in triangles:
-        low = np.floor(t.min(axis=0) / cell).astype(int)
-        high = np.floor(t.max(axis=0) / cell).astype(int) + 1
-        u = (np.arange(low[0], high[0]) + 0.5) * cell
-        v = (np.arange(low[1], high[1]) + 0.5) * cell
-        u, v = np.meshgrid(u, v)
-        area = _cross(t[1] - t[0], t[2] - t[0])
-        slack = 0.0 if count else 0.71 * cell
-        inside = np.ones(u.shape, bool)
-        for i in range(3):
-            a, e = t[i], t[(i + 1) % 3] - t[i]
-            size = max(math.hypot(*e), 1e-12)
-            away = (e[0] * (v - a[1]) - e[1] * (u - a[0])) / size * (1 if area >= 0 else -1)
-            inside &= away > -slack if not count else away > 0
-        grid[low[1]:high[1], low[0]:high[0]] += inside
+    for i in np.flatnonzero(large):
+        grid[low[i, 1]:high[i, 1], low[i, 0]:high[i, 0]] += _covered(t[i], low[i], high[i], cell, count)
+    t, low, wide, many = t[~large], low[~large], wide[~large], many[~large]
+    k = np.repeat(np.arange(len(t)), many)
+    at = np.arange(int(many.sum())) - np.repeat(np.cumsum(many) - many, many)
+    x, y = low[k, 0] + at % wide[k], low[k, 1] + at // wide[k]
+    u, v = (x + 0.5) * cell, (y + 0.5) * cell
+    sign = np.where(_cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]) >= 0, 1.0, -1.0)[k]
+    slack = 0.0 if count else 0.71 * cell
+    inside = np.ones(len(k), bool)
+    for i in range(3):
+        e = t[:, (i + 1) % 3] - t[:, i]
+        size = np.array([max(math.hypot(*d), 1e-12) for d in e.tolist()])  # as math says it: the same cells
+        a, e, size = t[k, i], e[k], size[k]
+        away = (e[:, 0] * (v - a[:, 1]) - e[:, 1] * (u - a[:, 0])) / size * sign
+        inside &= away > 0 if count else away > -slack
+    grid += np.bincount(y[inside] * shape[1] + x[inside], minlength=shape[0] * shape[1]).reshape(shape).astype(np.int32)
     return grid if count else grid > 0
+
+
+LARGE = 64  # cells of a triangle's box past which it is rastered alone
+
+
+def _covered(t, low, high, cell, count):
+    """One triangle's box, its cells whose centre it covers (`count`), or that it comes within half a cell of."""
+    u, v = np.meshgrid((np.arange(low[0], high[0]) + 0.5) * cell, (np.arange(low[1], high[1]) + 0.5) * cell)
+    area = _cross(t[1] - t[0], t[2] - t[0])
+    slack = 0.0 if count else 0.71 * cell
+    inside = np.ones(u.shape, bool)
+    for i in range(3):
+        a, e = t[i], t[(i + 1) % 3] - t[i]
+        size = max(math.hypot(*e), 1e-12)
+        away = (e[0] * (v - a[1]) - e[1] * (u - a[0])) / size * (1 if area >= 0 else -1)
+        inside &= away > -slack if not count else away > 0
+    return inside
 
 
 def _overlaps(triangles):

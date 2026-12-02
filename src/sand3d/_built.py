@@ -103,23 +103,32 @@ def _strips(ob, faces, lab, seam):
     theta = np.arctan2(y, x)
     ext = float(np.nanmax(e[np.isfinite(e)])) if np.isfinite(e).any() else 1.0
     ds, dt = ext / BINS, 2 * math.pi / SECTORS
+    # the faces' corners in one array, face after face: `first` where each face's begin, `size` how many it has
+    faces = np.asarray(faces, np.int64)
+    size = total[faces].astype(np.int64)
+    first = np.cumsum(size) - size
+    loops = np.repeat(start[faces], size) + np.arange(int(size.sum())) - np.repeat(first, size)
+    corners = vert[loops]
+    following = np.arange(len(loops)) + 1
+    following[first + size - 1] = first
+
+    def each(values):
+        """A sum over each face's corners."""
+        return np.add.reduceat(values, first, axis=0)
+
     # the cut: the meridian whose faces look most toward `seam`
-    corners = [vert[start[f]:start[f] + total[f]] for f in faces]
-    normals = []
-    for vv in corners:
-        p = points[vv]
-        q = np.roll(p, -1, axis=0)
-        n = 0.5 * np.cross(p - p[0], q - p[0]).sum(axis=0)
-        normals.append(n / max(float(np.linalg.norm(n)), 1e-12))
-    normals = np.array(normals).reshape(-1, 3)
+    p = points[corners]
+    p0 = np.repeat(p[first], size, axis=0)
+    normals = 0.5 * each(np.cross(p - p0, p[following] - p0))
+    normals = normals / np.maximum(np.linalg.norm(normals, axis=1), 1e-12)[:, None]
     if np.linalg.det(np.array(_core.world(ob), float)[:3, :3]) < 0:
         normals = -normals
-    sector = np.clip(((np.array([theta[vv].mean() for vv in corners]) + math.pi) / dt).astype(int), 0, SECTORS - 1)
+    sector = np.clip(((each(theta[corners]) / size + math.pi) / dt).astype(int), 0, SECTORS - 1)
     looks = np.bincount(sector, normals @ seam, SECTORS) / np.maximum(np.bincount(sector, None, SECTORS), 1)
     cut = -math.pi + (int(np.argmax(looks)) + 0.5) * dt
     rel = (theta - cut) % (2 * math.pi)
     # the grid of mean positions
-    used = np.unique(np.concatenate(corners))
+    used = np.unique(corners)
     b = np.clip((s[used] / ds).astype(int), 0, BINS - 1)
     k = np.clip((rel[used] / dt).astype(int), 0, SECTORS - 1)
     acc = np.zeros((BINS, SECTORS, 3))
@@ -164,23 +173,17 @@ def _strips(ob, faces, lab, seam):
     smooth = np.convolve(np.pad(along, 3, mode="edge"), kernel, mode="valid")
     height = np.r_[0.0, np.cumsum(smooth * along.sum() / max(float(smooth.sum()), 1e-12))]
     centres = (np.arange(BINS) + 0.5) * ds
-    strip, caps = {}, ({}, {})
-    for f, vv in zip(faces, corners):
-        loops = range(start[f], start[f] + total[f])
-        sf = float(s[vv].mean())
-        if float(np.interp(sf, centres, mean_r)) < POLE * widest:
-            cap = caps[0 if sf < ext / 2 else 1]
-            for l, v in zip(loops, vv):
-                cap[l] = v                                   # a vertex, laid flat below
-            continue
-        t = rel[vv].copy()
-        if t.max() - t.min() > math.pi:                     # the face straddles the cut: kept whole, past the end
-            t = np.where(t < math.pi, t + 2 * math.pi, t)
-        turns = np.floor((t - node[0]) / (2 * math.pi))
-        u = (np.interp(t - turns * 2 * math.pi, node, share) + turns) * pref
-        v = np.interp(s[vv] / ds - 0.5, np.arange(BINS), height)   # height is read at the rings' centres
-        for l, uu, w in zip(loops, u, v):
-            strip[l] = (float(uu), float(w))
+    sf = each(s[corners]) / size
+    capped = np.repeat(np.interp(sf, centres, mean_r) < POLE * widest, size)
+    low = np.repeat(sf < ext / 2, size)
+    caps = tuple(dict(zip(loops[capped & end].tolist(), corners[capped & end].tolist())) for end in (low, ~low))
+    t = rel[corners]                                         # a face straddling the cut is kept whole, past the end
+    straddles = np.repeat(np.maximum.reduceat(t, first) - np.minimum.reduceat(t, first) > math.pi, size)
+    t = np.where(straddles & (t < math.pi), t + 2 * math.pi, t)
+    turns = np.floor((t - node[0]) / (2 * math.pi))
+    u = (np.interp(t - turns * 2 * math.pi, node, share) + turns) * pref
+    v = np.interp(s[corners] / ds - 0.5, np.arange(BINS), height)   # height is read at the rings' centres
+    strip = dict(zip(loops[~capped].tolist(), zip(u[~capped].tolist(), v[~capped].tolist())))
     out = [("strip", strip)] if strip else []
     for cap in caps:
         if not cap:
@@ -281,15 +284,22 @@ def _write(part, side, items, triangles):
     face_of = np.repeat(np.arange(len(mesh.polygons)), total)
     uv = np.zeros(2 * len(mesh.loops))
     which = np.zeros(len(mesh.polygons), np.int32)
-    report = []
+    report, laid = [], np.zeros((len(mesh.loops), 2))     # each corner's UVs in its island, mm
+    item = np.full(len(mesh.loops), -1, np.int64)            # the island it is laid in
     for k, (kind, isl, place) in enumerate(items):
-        for l, (u, v) in isl.items():
-            uv[2 * l], uv[2 * l + 1] = (u + place[0]) / side, (v + place[1]) / side
-            which[face_of[l]] = k
-        tris = np.array([t for t in triangles if t[0] in isl])
+        loops = np.fromiter(isl.keys(), np.int64, len(isl))
+        laid[loops], item[loops] = np.array(list(isl.values()), float).reshape(-1, 2), k
+        uv[2 * loops], uv[2 * loops + 1] = (laid[loops, 0] + place[0]) / side, (laid[loops, 1] + place[1]) / side
+        which[face_of[loops]] = k
+    triangles = np.array(triangles, np.int64).reshape(-1, 3)
+    owner = item[triangles[:, 0]]                            # each island's triangles, in their order, in one pass
+    order = np.argsort(owner, kind="stable")
+    bounds = np.searchsorted(owner[order], np.arange(len(items) + 1))
+    for k, (kind, isl, place) in enumerate(items):
+        tris = triangles[order[bounds[k]:bounds[k + 1]]]
         faces = np.unique(face_of[tris[:, 0]]) if len(tris) else np.zeros(0, int)
         if len(tris):
-            mean, high, most, _ = uvs._stretch(_rest(points, vert[tris]), np.array([[isl[l] for l in t] for t in tris]))
+            mean, high, most, _ = uvs._stretch(_rest(points, vert[tris]), laid[tris])
             area = float(np.linalg.norm(np.cross(*(points[vert[tris[:, i]]] - points[vert[tris[:, 0]]] for i in (1, 2))), axis=1).sum() / 2)
         else:
             mean = high = most = area = 0.0
