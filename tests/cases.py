@@ -771,6 +771,25 @@ def printed():
         return s3d.at(s3d.decal("printed", path, 12), on=box.face("+X"), y=5, z=0.1)
 
 
+@case("decal")
+def cut_out():
+    import struct
+    import tempfile
+    import zlib
+    from pathlib import Path
+    rows = b"".join(b"\0" + bytes(v for x in range(8) for v in (30 * x, 60 * y, 20, 255)) for y in range(4))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    # the rows stored, not deflated: the same file, and so the same picture, under every zlib
+    stored = b"\x78\x01\x01" + struct.pack("<HH", len(rows), len(rows) ^ 0xFFFF) + rows + struct.pack(">I", zlib.adler32(rows))
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "photo.png"
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 4, 8, 6, 0, 0, 0))
+                         + chunk(b"IDAT", stored) + chunk(b"IEND", b""))
+        box = s3d.box("box", 30, 20, 10)
+        picture = s3d.decal("picture", path, 12, corners=((0.25, 0), (1, 0.25), (1, 0.75), (0.25, 1)))
+        return s3d.at(picture, on=box.face("+X"), y=5, z=0.1)
+
+
 @case("unwrap")
 def unwrapped():
     lid = s3d.fillet(s3d.extrude("lid", s3d.rect(60, 40, r=8), 10), 3, edges="top")

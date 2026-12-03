@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import bpy
 import numpy as np
 import sand3d as s3d
 from sand3d import _core, textures, uvs
@@ -165,6 +166,111 @@ class Decals(unittest.TestCase):
     def test_arguments(self):
         for bad in (lambda: s3d.decal("x", "nowhere.png", 3), lambda: s3d.decal("x", self.path, 0), lambda: s3d.decal("x", __file__, 3)):
             self.assertRaises(ValueError, bad)
+
+
+def quadrants(path, size=(40, 20), alpha=True):
+    """A PNG in four plain quarters: red and green above, blue and white below."""
+    import zlib
+    w, h = size
+    n = 4 if alpha else 3
+    colours = {(0, 0): (255, 0, 0, 255), (1, 0): (0, 255, 0, 255), (0, 1): (0, 0, 255, 255), (1, 1): (255, 255, 255, 255)}
+    rows = b"".join(b"\0" + bytes(v for x in range(w) for v in colours[x >= w / 2, y >= h / 2][:n]) for y in range(h))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6 if alpha else 2, 0, 0, 0))
+                           + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return path
+
+
+def picture(sheet):
+    """A decal's image and its pixels, rows from the top."""
+    digest = json.loads(sheet["s3d_material"])["picture"]
+    image = next(i for i in bpy.data.images if i.get(textures.PICTURE) == digest)
+    values = np.empty(4 * image.size[0] * image.size[1], np.float32)
+    image.pixels.foreach_get(values)
+    return image, values.reshape(image.size[1], image.size[0], 4)[::-1]
+
+
+RED, GREEN, BLUE, WHITE = (1, 0, 0, 1), (0, 1, 0, 1), (0, 0, 1, 1), (1, 1, 1, 1)
+
+
+class CutOuts(unittest.TestCase):
+    """`decal(corners=)`: the picture inside four corners of an image, straightened onto the sheet."""
+
+    def setUp(self):
+        s3d.empty_scene()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = quadrants(Path(self.tmp.name) / "quarters.png")
+
+    def test_a_part_of_the_image_is_cut_out_with_its_own_proportions(self):
+        right = s3d.decal("right", self.path, 30, corners=((0.5, 0), (1, 0), (1, 1), (0.5, 1)))
+        self.assertEqual([round(d, 4) for d in right.dimensions], [30, 30, 0])     # 20 x 20 px of the 40 x 20
+        image, pixels = picture(right)
+        self.assertEqual(tuple(image.size), (20, 20))
+        self.assertEqual((pixels[:10] == GREEN).all(), True)                       # green above
+        self.assertEqual((pixels[10:] == WHITE).all(), True)                       # white below
+        uv = np.empty(8, np.float32)
+        right.data.uv_layers[0].data.foreach_get("uv", uv)
+        self.assertEqual(uv.tolist(), [0, 0, 1, 0, 1, 1, 0, 1])                   # the whole cut-out on the whole sheet
+        self.assertEqual([round(d, 4) for d in s3d.decal("tall", self.path, 30, 12, corners=((0.5, 0), (1, 0), (1, 1), (0.5, 1))).dimensions],
+                         [30, 12, 0])                                              # a height given is kept
+
+    def test_a_slanted_quadrilateral_is_straightened(self):
+        """Its four corners land on the sheet's four corners, in the order given."""
+        slanted = s3d.decal("slanted", self.path, 30, corners=((0.1, 0.1), (0.9, 0.2), (0.9, 0.8), (0.1, 0.9)))
+        # in pixels its corners are (4, 2), (36, 4), (36, 16), (4, 18): 1028 ** 0.5 across (both sides), 16 and 12 up
+        self.assertAlmostEqual(slanted.dimensions.y, 30 * 14 / 1028 ** 0.5, places=4)
+        image, pixels = picture(slanted)
+        for (row, column), colour in (((0, 0), RED), ((0, -1), GREEN), ((-1, 0), BLUE), ((-1, -1), WHITE)):
+            self.assertEqual(tuple(pixels[row, column].round(4)), colour)
+        turned = s3d.decal("turned", self.path, 30, corners=((1, 0), (1, 1), (0, 1), (0, 0)))   # a quarter turn
+        image, pixels = picture(turned)
+        self.assertEqual(tuple(image.size), (20, 40))
+        self.assertEqual([tuple(pixels[r, c].round(4)) for r, c in ((0, 0), (0, -1), (-1, 0), (-1, -1))],
+                         [GREEN, WHITE, RED, BLUE])
+
+    def test_the_same_cut_is_one_image_and_another_cut_another(self):
+        a = s3d.decal("a", self.path, 30, corners=((0, 0), (0.5, 0), (0.5, 1), (0, 1)))
+        b = s3d.decal("b", self.path, 10, corners=((0, 0), (0.5, 0), (0.5, 1), (0, 1)))
+        c = s3d.decal("c", self.path, 10, corners=((0, 0), (0.5, 0), (0.5, 0.5), (0, 0.5)))
+        whole = s3d.decal("whole", self.path, 10)
+        digests = [json.loads(ob["s3d_material"])["picture"] for ob in (a, b, c, whole)]
+        self.assertEqual(digests[0], digests[1])
+        self.assertEqual(len(set(digests)), 3)
+        self.assertIs(picture(a)[0], picture(b)[0])
+        self.assertEqual(json.loads(c["s3d_material"])["color"], "#ff0000")        # the mean colour of what is cut
+
+    def test_the_glb_carries_the_cut_out_and_an_opaque_image_stays_opaque(self):
+        box = s3d.material(s3d.box("box", 60, 40, 20), "plastic")
+        label = s3d.at(s3d.decal("label", self.path, 30, corners=((0.5, 0), (1, 0), (1, 1), (0.5, 1))), on=box.face("+Z"), z=0.1)
+        j = gltf(s3d.assembly("all", box, label))
+        self.assertEqual(len(j["images"]), 1)                                      # the cut-out, not the image it is cut from
+        mat = next(m for m in j["materials"] if m["name"].startswith("decal"))
+        self.assertIn("baseColorTexture", mat["pbrMetallicRoughness"])
+        self.assertEqual(mat["alphaMode"], "BLEND")
+        self.assertNotIn(self.tmp.name, json.dumps(j))                             # no path of this machine in the file
+        s3d.empty_scene()
+        plain = quadrants(Path(self.tmp.name) / "opaque.png", alpha=False)
+        label = s3d.decal("label", plain, 30, corners=((0.5, 0), (1, 0), (1, 1), (0.5, 1)))
+        mat = next(m for m in gltf(label)["materials"] if m["name"].startswith("decal"))
+        self.assertEqual(mat.get("alphaMode", "OPAQUE"), "OPAQUE")
+
+    def test_corners_that_bound_no_picture_are_refused(self):
+        bad = {"not the four corners": [((0, 0), (1, 0), (1, 1)), 5, ((0, 0), (1, 0), (1, 1), (0, 1, 2))],
+               "is not inside the image": [((0, 0), (1.2, 0), (1, 1), (0, 1)), ((0, 0), (True, 0), (1, 1), (0, 1)),
+                                           ((0, 0), ("1", 0), (1, 1), (0, 1)), ((0, 0), (float("nan"), 0), (1, 1), (0, 1))],
+               "run the other way round": [((0, 0), (0, 1), (1, 1), (1, 0))],
+               "do not bound a picture": [((0, 0), (1, 1), (1, 0), (0, 1)), ((0, 0), (0.5, 0), (1, 0), (0, 1)),
+                                          ((0, 0), (0, 0), (1, 1), (0, 1))],
+               "less than a pixel": [((0.5, 0.5), (0.51, 0.5), (0.51, 0.51), (0.5, 0.51))]}
+        for message, cases in bad.items():
+            for corners in cases:
+                with self.subTest(corners=corners), self.assertRaises(ValueError) as caught:
+                    s3d.decal("x", self.path, 3, corners=corners)
+                self.assertIn(message, str(caught.exception))
+                self.assertTrue(str(caught.exception).startswith("decal: "))
 
 
 if __name__ == "__main__":
