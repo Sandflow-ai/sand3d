@@ -79,6 +79,14 @@ def unwrap(ob, seam="+Y", margin=0.004, hidden=1, by="shape"):
     parts = meshes(ob)
     if not parts:
         raise TypeError("unwrap: a part, a group, an assembly or a list of them is expected")
+    empty = [p for p in parts if not p.data.polygons]
+    if empty:                                                # nothing to lay out: the rest goes on without it
+        from .edit import _warn
+        names = ", ".join(repr(_core.given_name(p)) for p in empty)
+        _warn(f"unwrap: {names} {'has' if len(empty) == 1 else 'have'} no faces; left without UVs", UserWarning)
+        parts = [p for p in parts if p.data.polygons]
+        if not parts:
+            return ob
     if by == "build":
         from ._built import unwrap_built
         unwrap_built(parts, np.array(DIRECTIONS[seam], float), margin, hidden)

@@ -202,6 +202,16 @@ class Unwrap(unittest.TestCase):
         shaped = s3d.unwrap(s3d.box("c", 10, 20, 30))
         self.assertEqual(kinds(built), kinds(shaped))
 
+    def test_a_part_without_faces_is_left_out_with_a_warning(self):
+        gone = s3d.intersect(s3d.box("a", 10, 10, 10), s3d.at(s3d.box("b", 10, 10, 10), x=50))
+        for by in ("shape", "build"):
+            keep = s3d.box(f"keep_{by}", 10, 10, 10)
+            with self.assertWarnsRegex(UserWarning, "unwrap: 'a' has no faces; left without UVs"):
+                s3d.unwrap(s3d.group(f"g_{by}", gone, keep), by=by)
+            self.assertEqual(kinds(keep), kinds(s3d.unwrap(s3d.box(f"ref_{by}", 10, 10, 10))))
+        with self.assertWarnsRegex(UserWarning, "no faces"):
+            self.assertIs(s3d.unwrap(gone), gone)
+
     def test_arguments(self):
         ob = s3d.box("b", 10, 10, 10)
         with self.assertRaisesRegex(ValueError, "by="):
