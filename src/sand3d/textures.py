@@ -412,6 +412,8 @@ def dress(mat, spec, side):
 
 #: Object property: a sheet `decal` made, which keeps its own UVs. Image property: the digest of its file.
 DECAL, PICTURE = "s3d~decal", "s3d~picture"
+#: The most pixels a cut-out is across or up.
+CUT_PX = 2048
 
 
 def _picture(path):
@@ -440,20 +442,100 @@ def _picture(path):
     return image, digest
 
 
-def decal(name, image, w, h=None, roughness=0.5):
+def _quad(corners):
+    """`corners` as four (x, y) fractions of an image, from its top-left corner; ValueError otherwise."""
+    said = "the four corners of the cut-out, as fractions of the image from its top-left corner: " \
+           "top-left, top-right, bottom-right, bottom-left"
+    try:
+        quad = [tuple(point) for point in corners]
+    except TypeError:
+        raise ValueError(f"decal: corners={corners!r} is not {said}") from None
+    if len(quad) != 4 or any(len(point) != 2 for point in quad):
+        raise ValueError(f"decal: corners={corners!r} is not {said}")
+    for point in quad:
+        for value in point:
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+                raise ValueError(f"decal: the corner {point!r} is not inside the image: each is (x, y), "
+                                 f"from (0, 0) at its top-left to (1, 1) at its bottom-right")
+    quad = [(float(x), float(y)) for x, y in quad]
+    # y runs down: going round top-left, top-right, bottom-right, bottom-left turns the same way at each corner
+    turns = [(quad[(i + 1) % 4][0] - quad[i][0]) * (quad[(i + 2) % 4][1] - quad[(i + 1) % 4][1])
+             - (quad[(i + 1) % 4][1] - quad[i][1]) * (quad[(i + 2) % 4][0] - quad[(i + 1) % 4][0]) for i in range(4)]
+    if all(turn < -1e-12 for turn in turns):
+        raise ValueError(f"decal: corners={corners!r} run the other way round, which would mirror the picture: "
+                         f"give them top-left, top-right, bottom-right, bottom-left")
+    if not all(turn > 1e-12 for turn in turns):
+        raise ValueError(f"decal: corners={corners!r} do not bound a picture: its sides cross, or three of "
+                         f"its corners are in a line")
+    return quad
+
+
+def _cut_out(picture, digest, quad):
+    """The picture inside `quad` of an image, straightened, as a Blender image, once per image
+    and corners: (image, digest, its height over its width)."""
+    import hashlib
+    width, height = picture.size
+    corners = np.array(quad, float) * (width, height)                       # in pixels, y down
+    side = lambda i, j: math.hypot(*(corners[j] - corners[i]))
+    across, up = (side(0, 1) + side(3, 2)) / 2, (side(0, 3) + side(1, 2)) / 2
+    if min(across, up) < 1:
+        raise ValueError(f"decal: corners={tuple(quad)!r} bound less than a pixel of the image ({width} x {height})")
+    px = [int(min(max(round(side), 1), CUT_PX)) for side in (across, up)]
+    digest = hashlib.sha1(f"{digest}:{[x.hex() for point in quad for x in point]}:{px}".encode()).hexdigest()[:16]
+    for image in bpy.data.images:
+        if image.get(PICTURE) == digest:
+            return image, digest, up / across
+    # the projective map that sends the sheet's unit square on the four corners
+    rows, right = [], []
+    for (u, v), (x, y) in zip(((0, 0), (1, 0), (1, 1), (0, 1)), corners):
+        rows += [[u, v, 1, 0, 0, 0, -u * x, -v * x], [0, 0, 0, u, v, 1, -u * y, -v * y]]
+        right += [x, y]
+    a, b, c, d, e, f, g, k = np.linalg.solve(np.array(rows, float), np.array(right, float))
+    u, v = np.meshgrid((np.arange(px[0]) + 0.5) / px[0], (np.arange(px[1]) + 0.5) / px[1])
+    depth = g * u + k * v + 1
+    x = np.clip((a * u + b * v + c) / depth - 0.5, 0, width - 1)            # where each pixel of the sheet
+    y = np.clip((d * u + e * v + f) / depth - 0.5, 0, height - 1)           # is read in the image
+    source = np.empty(4 * width * height, np.float32)
+    picture.pixels.foreach_get(source)
+    source = source.reshape(height, width, 4)[::-1].astype(float)           # rows from the top
+    x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
+    x1, y1 = np.minimum(x0 + 1, width - 1), np.minimum(y0 + 1, height - 1)
+    fx, fy = (x - x0)[..., None], (y - y0)[..., None]
+    cut = ((source[y0, x0] * (1 - fx) + source[y0, x1] * fx) * (1 - fy)
+           + (source[y1, x0] * (1 - fx) + source[y1, x1] * fx) * fy)
+    image = bpy.data.images.new(f"{picture.name} cut", px[0], px[1], alpha=picture.depth == 32,
+                                float_buffer=picture.is_float)
+    image.colorspace_settings.name = picture.colorspace_settings.name
+    image.pixels.foreach_set(np.ascontiguousarray(cut[::-1], np.float32).ravel())
+    image.update()
+    image[PICTURE] = digest
+    return image, digest, up / across
+
+
+def decal(name, image, w, h=None, roughness=0.5, corners=None):
     """A printed sheet: an image file (PNG, JPEG) on a flat rectangle, where its alpha lets it show.
 
     `w` across, `h` up (the image's own proportions by default), centred, on Z = 0, facing +Z:
     place it on a face, a hair above it, `at(label, on=part.face("+X"), y=40, z=0.1)`, or `lay`
     it on a curved one. It has no thickness and its own UVs, which `unwrap` leaves alone; the
-    image goes into the GLB."""
+    image goes into the GLB.
+
+    `corners` cuts the picture out of the image: its four corners there, each (x, y) as fractions
+    of the image's width and height from its top-left corner, (0, 0), to its bottom-right,
+    (1, 1), in the order top-left, top-right, bottom-right, bottom-left of the picture as it
+    stands on the sheet. What they bound is straightened onto the sheet: a painting photographed
+    from the side comes out seen from the front. `h` then follows the cut-out's own proportions."""
     for key, value in (("w", w), ("h", h)):
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
                                   or not math.isfinite(value) or value <= 0):
             raise ValueError(f"decal: {key}={value!r} is not a length over 0")
     if isinstance(roughness, bool) or not isinstance(roughness, (int, float)) or not 0 <= roughness <= 1:
         raise ValueError(f"decal: roughness={roughness!r} is not a number between 0 and 1")
+    quad = None if corners is None else _quad(corners)
     picture, digest = _picture(image)
+    if quad is not None:
+        picture, digest, proportions = _cut_out(picture, digest, quad)
+        h = w * proportions if h is None else h
     if h is None:
         h = w * picture.size[1] / picture.size[0]
     from . import materials

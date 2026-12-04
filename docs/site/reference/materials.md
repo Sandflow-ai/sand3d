@@ -187,13 +187,14 @@ note: Click the model to turn it: the relief is in the normal maps, the spheres 
 :::
 
 ::: fiche decal
-sig: decal(name, image, w, h=None, roughness=0.5)
+sig: decal(name, image, w, h=None, roughness=0.5, corners=None)
 what: An image file (PNG or JPEG) on a flat sheet w across, where its alpha lets it show: a sticker, a label, a print.
 param name: The decal's name.
 param image: The image file. Its alpha is kept, so round corners and bare ink show the surface under them.
 param w: Its width in program units.
-param h: Its height; by default the image's own proportions.
+param h: Its height; by default the image's own proportions, or the cut-out's.
 param roughness: 0 to 1.
+param corners: Four (x, y) points that cut a picture out of the image: its top-left, top-right, bottom-right and bottom-left corners there, as fractions of the image's width and height from its top-left corner (0, 0) to its bottom-right (1, 1). What they bound is straightened onto the sheet, so a painting photographed from the side comes out seen from the front. Given the other way round, or crossing, they are refused.
 limits: The sheet has no thickness and its own UVs, which `unwrap` leaves alone. It lies on Z = 0, facing +Z: place it a hair above a face with `at(label, on=part.face("+Z"), z=0.1)`, or `lay` it. The image goes into the GLB.
 toy: mat_decal | A label 80 mm across on the lid of a parcel.
 see: `at`, `lay`
