@@ -751,8 +751,9 @@ def textured():
     skin = s3d.texture(tile=24, px=64, color=(0.5 + 0.4 * folds - 0.2 * fibres, "#503820", "#c0a080"),
                        roughness=(abs(folds), 0.4, 0.9))
     ob = s3d.unwrap(s3d.material(s3d.box("textured", 30, 20, 10), "plastic", texture=skin))
+    import hashlib
     from sand3d import textures
-    return ob, *(int(m.astype("int64").sum()) for m in textures.maps(skin.spec).values())
+    return ob, *(hashlib.sha1(m.tobytes()).hexdigest()[:16] for m in textures.maps(skin.spec).values())
 
 
 @case("unwrap")
