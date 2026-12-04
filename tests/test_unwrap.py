@@ -1,5 +1,6 @@
 """UVs read off the shape: what is found, where it opens, and that lengths are kept."""
 import json
+import math
 import unittest
 
 import numpy as np
@@ -31,6 +32,29 @@ def scale(ob):
             d = (me.vertices[me.loops[a].vertex_index].co - me.vertices[me.loops[b].vertex_index].co).length
             out.append(d / float(np.hypot(*(uv[a] - uv[b]))))
     return np.array(out)
+
+
+def overlap(ob, R=256):
+    """(pixels of the atlas two triangles cover, triangles laid face down)."""
+    me = ob.data
+    me.calc_loop_triangles()
+    uv = corners(ob).astype(float)
+    count = np.zeros((R, R), int)
+    down = 0
+    for t in me.loop_triangles:
+        a, b, c = (uv[l] * R for l in t.loops)
+        d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        down += d < 0
+        lo = np.floor(np.minimum(np.minimum(a, b), c)).astype(int).clip(0, R - 1)
+        hi = np.ceil(np.maximum(np.maximum(a, b), c)).astype(int).clip(0, R - 1)
+        x, y = np.meshgrid(np.arange(lo[0], hi[0] + 1) + 0.5, np.arange(lo[1], hi[1] + 1) + 0.5)
+        if abs(d) < 1e-12:
+            continue
+        l1 = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / d
+        l2 = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / d
+        inside = (l1 > 1e-9) & (l2 > 1e-9) & (l1 + l2 < 1 - 1e-9)
+        count[(y[inside] - 0.5).astype(int), (x[inside] - 0.5).astype(int)] += 1
+    return int((count > 1).sum()), int(down)
 
 
 class Unwrap(unittest.TestCase):
@@ -146,6 +170,32 @@ class Unwrap(unittest.TestCase):
         ends = [loops[i] for i in (int(np.argmin(u)), int(np.argmax(u)))]       # the two edges of the cut
         for l in ends:
             self.assertGreater(me.vertices[me.loops[l].vertex_index].co.y, 0)    # on the back, looking +Y
+
+    def test_by_build_a_hollow_tube_lays_its_two_walls_apart(self):
+        ob = s3d.unwrap(s3d.revolve("tube", [(10, 0), (20, 0), (20, 24), (10, 24)]), by="build")
+        self.assertEqual(kinds(ob).count("strip"), 2)
+        self.assertEqual(overlap(ob), (0, 0))
+
+    def test_by_build_a_closed_wire_is_cut_where_it_closes(self):
+        path = [(30 * math.cos(2 * math.pi * k / 24), 30 * math.sin(2 * math.pi * k / 24), 0) for k in range(24)]
+        ring = s3d.unwrap(s3d.wire("loop", path, d=8, closed=True), by="build")
+        bumpy = s3d.displace(s3d.wire("bumpy", path, d=8, closed=True), 1, 6, seed=2)
+        s3d.unwrap(bumpy, by="build")
+        for ob in (ring, bumpy):
+            self.assertEqual(kinds(ob), ["strip"])
+            self.assertEqual(overlap(ob), (0, 0))
+            self.assertLess(islands(ob)[0]["p95"], 2.5)
+
+    def test_by_build_a_profile_that_comes_back_lies_once(self):
+        lip = [(18 + 2 * math.cos(a), 30 + 2 * math.sin(a)) for a in np.linspace(0, math.pi, 9)]
+        cup = s3d.revolve("cup", [(0, 0), (20, 0), (20, 30)] + lip[1:] + [(16, 3), (0, 3)])
+        torus = s3d.revolve("torus", [(30 + 8 * math.cos(a), 8 * math.sin(a))
+                                      for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)])
+        for ob in (cup, torus):
+            s3d.unwrap(ob, by="build")
+            self.assertEqual(kinds(ob).count("strip"), 2)
+            self.assertEqual(overlap(ob), (0, 0))
+            self.assertLess(max(i["p95"] for i in islands(ob)), 2)
 
     def test_by_build_leaves_parts_without_a_record_to_the_shape(self):
         built = s3d.unwrap(s3d.box("b", 10, 20, 30), by="build")

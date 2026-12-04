@@ -89,7 +89,112 @@ def _subset(ob, faces):
     return tmp
 
 
-def _strips(ob, faces, lab, seam):
+def _faces(mesh, faces):
+    """The faces' corners in one array, face after face: (loops, vertices, where each face begins, how many)."""
+    vert, start, total = _corners(mesh)
+    faces = np.asarray(faces, np.int64)
+    size = total[faces].astype(np.int64)
+    first = np.cumsum(size) - size
+    loops = np.repeat(start[faces], size) + np.arange(int(size.sum())) - np.repeat(first, size)
+    return loops, vert[loops], first, size
+
+
+def _along(lab, corners, first, size):
+    """Each vertex's place along the path or axis, and each corner's. A closed path's last segment comes back
+    to its start, where `s` is 0 again: there a face's corners are read past the end, so it does not fold back
+    over the whole strip. A later subdivision of that segment (displace) blended `s` from the end back to 0 and
+    the extent from the whole loop's down to the last ring's: those vertices get their place past the end."""
+    s, e = lab[NAMES[0]], lab[NAMES[-1]]
+    s = s.copy()
+    last = float(np.nanmax(s[corners]))
+    ext = float(np.nanmax(e[np.isfinite(e)])) if np.isfinite(e).any() else last
+    if ext - last > 1e-6 * max(ext, 1e-12):
+        share = (ext - e) / (ext - last)                     # 0 at the last ring, 1 back at the start
+        blended = (share > 1e-6) & (share < 1 - 1e-6) & (np.abs(s - last * (1 - share)) <= 1e-4 * ext)
+        s[blended] = last + share[blended] * (ext - last)
+    along = s[corners]
+    if ext - last > 1e-6 * max(ext, 1e-12):
+        span = np.maximum.reduceat(along, first) - np.minimum.reduceat(along, first)
+        closing = np.repeat(span > last / 2, size)
+        along[closing & (along < last / 2)] += ext
+    return s, along
+
+
+def _components(count, pairs):
+    """A label per face: the smallest face index of its connected component."""
+    label = np.arange(count)
+    while True:
+        low = np.minimum(label[pairs[:, 0]], label[pairs[:, 1]])
+        before = label.copy()
+        np.minimum.at(label, pairs[:, 0], low)
+        np.minimum.at(label, pairs[:, 1], low)
+        label = label[label]
+        if (label == before).all():
+            return label
+
+
+def _pieces(ob, faces, lab):
+    """The recorded faces in pieces, each laid as a strip of its own: [(faces, mirrored)].
+
+    A profile that comes back over itself (a tube's inner wall, the inside of a cup past its lip) puts two
+    surfaces at the same place along and around: they would share the strip. So the faces are parted where
+    the surface folds over in (angle around, length along), the edge of two faces that lie on the same side
+    of it, and pieces that would overlap go in strips of their own. A piece laid face down is mirrored."""
+    mesh = ob.data
+    loops, corners, first, size = _faces(mesh, faces)
+    _, along = _along(lab, corners, first, size)
+    t = np.arctan2(lab[NAMES[2]], lab[NAMES[1]])[corners]
+    wide = np.repeat(np.maximum.reduceat(t, first) - np.minimum.reduceat(t, first) > math.pi, size)
+    t = np.where(wide & (t < 0), t + 2 * math.pi, t)
+    following = np.arange(len(loops)) + 1
+    following[first + size - 1] = first
+    area = 0.5 * np.add.reduceat(t * along[following] - t[following] * along, first)
+    owner = np.repeat(np.arange(len(first)), size)
+    centre_t, centre_s = np.add.reduceat(t, first) / size, np.add.reduceat(along, first) / size
+    # each corner's edge, oriented from its lower vertex, and the side of it the face's centre lies on
+    p_t, p_s, q_t, q_s = t, along, t[following], along[following]
+    swap = corners > corners[following]
+    p_t, q_t = np.where(swap, q_t, p_t), np.where(swap, p_t, q_t)
+    p_s, q_s = np.where(swap, q_s, p_s), np.where(swap, p_s, q_s)
+    c_t = centre_t[owner] + 2 * math.pi * np.round((p_t - centre_t[owner]) / (2 * math.pi))
+    side = (q_t - p_t) * (centre_s[owner] - p_s) - (q_s - p_s) * (c_t - p_t)
+    reach = np.hypot(q_t - p_t, q_s - p_s) * np.hypot(c_t - p_t, centre_s[owner] - p_s)
+    radius = np.hypot(lab[NAMES[1]], lab[NAMES[2]])
+    rim = np.isfinite(radius) & (radius > 1e-3 * np.nanmax(radius))
+    clear = (np.abs(side) > 1e-6 * reach) & rim[corners] & rim[corners[following]]   # no pole: its angle is any
+    edge = np.empty(len(mesh.loops), np.int64)
+    mesh.loops.foreach_get("edge_index", edge)
+    edge = edge[loops]
+    order = np.argsort(edge, kind="stable")
+    twin = np.flatnonzero(edge[order][1:] == edge[order][:-1])
+    one, two = order[twin], order[twin + 1]
+    folds = clear[one] & clear[two] & (np.sign(side[one]) == np.sign(side[two]))
+    pairs = np.stack((owner[one][~folds], owner[two][~folds]), axis=1)
+    label = _components(len(first), pairs)
+    roots, piece = np.unique(label, return_inverse=True)
+    if len(roots) > 1:                                       # pieces side by side along the strip stay together
+        low = np.minimum.reduceat(along, first)
+        high = np.maximum.reduceat(along, first)
+        spans = [(float(low[piece == k].min()), float(high[piece == k].max())) for k in range(len(roots))]
+        tol = 1e-6 * max(float(np.nanmax(along)), 1e-12)
+        groups = []
+        for k in sorted(range(len(roots)), key=lambda k: -int((piece == k).sum())):
+            for g in groups:
+                if all(spans[k][1] <= spans[j][0] + tol or spans[j][1] <= spans[k][0] + tol for j in g):
+                    g.append(k)
+                    break
+            else:
+                groups.append([k])
+        piece = np.array([next(i for i, g in enumerate(groups) if k in g) for k in range(len(roots))])[piece]
+    faces = np.asarray(faces, np.int64)
+    out = []
+    for k in range(int(piece.max()) + 1):
+        mine = np.flatnonzero(piece == k)
+        out.append((faces[mine].tolist(), bool(area[mine].sum() < 0)))
+    return out
+
+
+def _strips(ob, faces, lab, seam, mirrored=False):
     """The recorded faces of a part as islands [(kind, {loop: (u, v)} in mm)]: a strip, and up to two caps.
 
     The strip keeps angles: U is the share of the ring from the cut times the widest ring, so every meridian is a
@@ -97,18 +202,13 @@ def _strips(ob, faces, lab, seam):
     Lengths are measured on the surface as it is now, on a grid of BINS rings by SECTORS meridians, each node the
     mean position of its vertices."""
     mesh = ob.data
-    vert, start, total = _corners(mesh)
     s, x, y, e = (lab[n] for n in NAMES)
     points = _world_mm(ob)
     theta = np.arctan2(y, x)
     ext = float(np.nanmax(e[np.isfinite(e)])) if np.isfinite(e).any() else 1.0
     ds, dt = ext / BINS, 2 * math.pi / SECTORS
-    # the faces' corners in one array, face after face: `first` where each face's begin, `size` how many it has
-    faces = np.asarray(faces, np.int64)
-    size = total[faces].astype(np.int64)
-    first = np.cumsum(size) - size
-    loops = np.repeat(start[faces], size) + np.arange(int(size.sum())) - np.repeat(first, size)
-    corners = vert[loops]
+    loops, corners, first, size = _faces(mesh, faces)
+    s, sc = _along(lab, corners, first, size)               # s at each vertex and corner, past the end where a loop closes
     following = np.arange(len(loops)) + 1
     following[first + size - 1] = first
 
@@ -129,7 +229,11 @@ def _strips(ob, faces, lab, seam):
     rel = (theta - cut) % (2 * math.pi)
     # the grid of mean positions
     used = np.unique(corners)
-    b = np.clip((s[used] / ds).astype(int), 0, BINS - 1)
+    moved = np.flatnonzero(sc != s[corners])                 # a closed path's start, again past its end
+    again, which = np.unique(corners[moved], return_index=True)
+    at = np.r_[s[used], sc[moved][which]]
+    used = np.r_[used, again]
+    b = np.clip((at / ds).astype(int), 0, BINS - 1)
     k = np.clip((rel[used] / dt).astype(int), 0, SECTORS - 1)
     acc = np.zeros((BINS, SECTORS, 3))
     count = np.zeros((BINS, SECTORS))
@@ -173,16 +277,24 @@ def _strips(ob, faces, lab, seam):
     smooth = np.convolve(np.pad(along, 3, mode="edge"), kernel, mode="valid")
     height = np.r_[0.0, np.cumsum(smooth * along.sum() / max(float(smooth.sum()), 1e-12))]
     centres = (np.arange(BINS) + 0.5) * ds
-    sf = each(s[corners]) / size
+    sf = each(sc) / size
     capped = np.repeat(np.interp(sf, centres, mean_r) < POLE * widest, size)
     low = np.repeat(sf < ext / 2, size)
     caps = tuple(dict(zip(loops[capped & end].tolist(), corners[capped & end].tolist())) for end in (low, ~low))
-    t = rel[corners]                                         # a face straddling the cut is kept whole, past the end
+    t = rel[corners]
+    reach_v = np.hypot(x, y)[corners]
+    pole = reach_v <= 1e-6 * float(np.nanmax(reach_v))      # a corner on the axis has no angle: it takes its face's
+    if pole.any():
+        mean = np.arctan2(each(np.where(pole, 0.0, np.sin(t))), each(np.where(pole, 0.0, np.cos(t)))) % (2 * math.pi)
+        t = np.where(pole, np.repeat(mean, size), t)
+    # a face straddling the cut is kept whole, past the end
     straddles = np.repeat(np.maximum.reduceat(t, first) - np.minimum.reduceat(t, first) > math.pi, size)
     t = np.where(straddles & (t < math.pi), t + 2 * math.pi, t)
     turns = np.floor((t - node[0]) / (2 * math.pi))
     u = (np.interp(t - turns * 2 * math.pi, node, share) + turns) * pref
-    v = np.interp(s[corners] / ds - 0.5, np.arange(BINS), height)   # height is read at the rings' centres
+    v = np.interp(sc / ds - 0.5, np.arange(BINS), height)          # height is read at the rings' centres
+    if mirrored:                                             # a piece coming back: mirrored, so it lies face up
+        u = -u
     strip = dict(zip(loops[~capped].tolist(), zip(u[~capped].tolist(), v[~capped].tolist())))
     out = [("strip", strip)] if strip else []
     for cap in caps:
@@ -250,8 +362,9 @@ def unwrap_built(parts, seam, margin, hidden):
                     uv = {l: (p[0] * island.scale, p[1] * island.scale) for l, p in island.uv.items()}
                 records.append((part, island.surface.label(island), uv))
         for part, good, lab in plans:
-            for kind, uv in _strips(part, good, lab, seam):
-                records.append((part, kind, uv))
+            for faces, mirrored in _pieces(part, good, lab):
+                for kind, uv in _strips(part, faces, lab, seam, mirrored):
+                    records.append((part, kind, uv))
     finally:
         for tmp, _ in temps.values():
             mesh = tmp.data

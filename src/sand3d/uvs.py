@@ -64,8 +64,10 @@ def unwrap(ob, seam="+Y", margin=0.004, hidden=1, by="shape"):
     `by="build"` lays out a part a wire, sweep, loft, revolve or cylinder made by the way it was
     built: one strip around and along its path, opened once on the `seam` side, each narrow end a
     flat cap, however bumpy a later displace, bend or twist made it; quick on a dense mesh. The strip
-    keeps angles, its meridians straight: its scale grows toward the ends, up to about three times. Faces
-    without that record (a flat end, what a merge brought in) and other parts go by shape."""
+    keeps angles, its meridians straight: its scale grows toward the ends, up to about three times. A
+    closed path is cut where it closes; a profile that comes back over itself (a tube's inner wall, a
+    cup's inside past its lip) gets a strip of its own. Faces without that record (a flat end, what a
+    merge brought in) and other parts go by shape."""
     if seam not in DIRECTIONS:
         raise ValueError(f"unwrap: seam={seam!r} is none of {sorted(DIRECTIONS)}")
     if by not in ("shape", "build"):
