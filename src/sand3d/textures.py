@@ -146,7 +146,8 @@ def texture(tile, height=None, color=None, roughness=None, px=512):
     and moves no point. `color` is (pattern, "#low", …, "#high"): the colours of the values
     0 to 1 of the pattern, evenly spaced. `roughness` is (pattern, low, high), its values at
     0 and 1. `px` is the side of the maps. Worn with `material(texture=)`, on parts `unwrap`
-    has been called on; the maps go in the GLB, other formats keep the material's colour."""
+    has been called on; the maps go in the GLB. Other formats keep the texture's mean colour, or
+    the material's, and say so in a warning."""
     from .materials import _hex
     pair = _pair("texture", "tile", tile)
     spec = {"tile": pair, "px": px}
@@ -351,13 +352,34 @@ def maps(spec):
 @lru_cache(maxsize=256)
 def _mean(key):
     spec = json.loads(key)
-    small = maps({"tile": spec["tile"], "px": 64, "color": spec["color"]})["color"]
-    return "#" + "".join(f"{int(round(c)):02x}" for c in small.reshape(-1, 3).mean(axis=0))
+    full = maps({"tile": spec["tile"], "px": spec["px"], "color": spec["color"]})["color"]
+    return "#" + "".join(f"{int(round(c)):02x}" for c in full.reshape(-1, 3).mean(axis=0))
 
 
 def mean_color(spec):
-    """The colour a texture has from afar, "#rrggbb" — or None where it sets none."""
+    """The colour a texture has from afar, "#rrggbb" — or None where it sets none: the mean of its colour
+    map, every pixel of it, so a pattern finer than a few pixels averages out rather than aliasing."""
     return _mean(json.dumps(spec, sort_keys=True)) if "color" in spec else None
+
+
+def left_out(root, path):
+    """Warn, at the program's line, that the textures of the parts under `root` are not in the file at
+    `path`, a format that does not carry them yet: their mean colour stands in."""
+    import os
+    import sys
+    import warnings
+    from .materials import _nearest
+    names = sorted({_core.given_name(ob) for ob in [root, *root.children_recursive]
+                    if ob.type == "MESH" and '"texture"' in (_nearest(ob) or "")})
+    if not names:
+        return
+    here, frame, level = os.path.dirname(__file__), sys._getframe(1), 2
+    while frame is not None and frame.f_code.co_filename.startswith(here):
+        frame, level = frame.f_back, level + 1
+    said = ", ".join(repr(n) for n in names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+    suffix = os.path.splitext(str(path))[1].lower()
+    warnings.warn(f"export: textures left out, {suffix} does not carry them yet; mean colour instead ({said})",
+                  stacklevel=level)
 
 
 def _image(spec, name):

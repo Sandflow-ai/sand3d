@@ -1,5 +1,6 @@
 """Patterns tile and repeat; a texture's maps say what its patterns say; a GLB carries them at scale."""
 import json
+import math
 import struct
 import tempfile
 import unittest
@@ -123,6 +124,25 @@ class Textures(unittest.TestCase):
                 self.assertIn("metallicRoughnessTexture", mat["pbrMetallicRoughness"], (colour, colors))
             if "color" in texture.spec:
                 self.assertIn("baseColorTexture", mat["pbrMetallicRoughness"], (colour, colors))
+
+    def test_the_mean_colour_reads_the_whole_map(self):
+        fine = s3d.texture(tile=16, color=(s3d.pattern("waves", 1), "#000000", "#ffffff"))   # a 1 mm wave
+        grey = int(textures.mean_color(fine.spec)[1:3], 16)
+        self.assertLess(abs(grey - 255 / math.pi), 2)        # its values below 0 count as 0: the mean is 1/π
+
+    def test_a_format_without_textures_says_so(self):
+        import warnings
+        ob = s3d.unwrap(s3d.material(s3d.box("slab", 20, 20, 4), "steel", texture=s3d.texture(
+            tile=16, px=32, color=(s3d.pattern("perlin", 4), "#000000", "#ffffff"))))
+        with tempfile.TemporaryDirectory() as tmp:
+            for suffix, said in ((".obj", True), (".usda", True), (".stl", False), (".glb", False)):
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    s3d.export(ob, Path(tmp) / f"slab{suffix}")
+                texts = [str(w.message) for w in caught if "textures left out" in str(w.message)]
+                self.assertEqual(bool(texts), said, suffix)
+                if said:
+                    self.assertIn(f"{suffix} does not carry them yet; mean colour instead ('slab')", texts[0])
 
     def test_without_uvs_the_part_is_plain(self):
         ob = s3d.material(s3d.box("a", 50, 50, 50), "plastic",

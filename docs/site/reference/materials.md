@@ -24,7 +24,7 @@ param scatter_distance: Finite nonnegative scattering length in program units; z
 param scatter_anisotropy: Finite value in [-1, 1]; negative backward, zero isotropic, positive forward scattering.
 param coat: 0 to 1, a layer of clear varnish over the surface, smooth whatever the roughness.
 param texture: A `texture`: relief, colour and roughness maps over a tile, on parts `unwrap` has been called on.
-limits: None inherits the preset. Each call chooses a preset and overrides, rather than modifying the previous call's overrides. A texture needs UVs from `unwrap`; without them, or in formats other than GLB, the part keeps the texture's mean colour.
+limits: None inherits the preset. Each call chooses a preset and overrides, rather than modifying the previous call's overrides. A texture needs UVs from `unwrap`; without them, or in formats other than GLB, the part keeps the texture's mean colour (the mean of its whole colour map); OBJ, USDA, IFC and URDF say so in a warning.
 see: [Colour functions](reference/materials#colour-functions), [Textures](reference/materials#textures), [Export](reference/export#formats), [Material comparison examples](reference/materials#presets)
 :::
 
@@ -140,7 +140,7 @@ GLB always writes callable colour on face corners as COLOR_0. OBJ, URDF and USD 
 A texture gives a surface detail finer than its faces: grain, pores, fibres, bubbles, veins. It
 is built from patterns, baked into maps over one tile, and repeated over the part at the scale
 `unwrap` laid it out, so a 40 mm tile covers 40 mm of the part, on every part. GLB carries the
-maps; other formats keep the texture's mean colour.
+maps; other formats keep the texture's mean colour, with a warning.
 
 ::: fiche unwrap
 sig: unwrap(ob, seam="+Y", margin=0.004, hidden=1, by="shape")
