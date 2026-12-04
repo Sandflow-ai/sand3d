@@ -48,6 +48,7 @@ LENGTHS = {
     "wrap": {"profiles": "P"},
     "mirror": {"p": "-", "flip": "-"},
     # solids, paths
+    "cover": {"name": "-", "ob": "-", "thickness": "L", "direction": "-", "angle": "-", "seed": "-"},
     "tufts": {"name": "-", "sites": "-", "height": "L", "width": "L", "blades": "-",
               "lean": "-", "direction": "-", "shape": "-", "seed": "-"},
     "fill": {"name": "-", "container": "-", "level": "P", "clearance": "L"},
@@ -142,7 +143,7 @@ LENGTHS = {
                  "scatter_anisotropy": "-", "coat": "-", "texture": "-"},
     "pattern": {"kind": "-", "size": "P", "octaves": "-", "seed": "-", "density": "-", "spread": "-"},
     "decal": {"name": "-", "image": "-", "w": "L", "h": "L", "roughness": "-"},
-    "texture": {"tile": "P", "height": "-", "color": "-", "roughness": "-", "px": "-"},
+    "texture": {"tile": "P", "height": "-", "color": "-", "roughness": "-", "px": "-", "flow": "P", "tint": "-", "emission": "-"},
     "group": {"name": "-", "children": "-"},
     "assembly": {"name": "-", "children": "-", "anchors": "-"},
     "attach": {"handle": "-", "name": "-", "children": "-"},

@@ -178,7 +178,7 @@
     dots = s3d.<span class="vb">pattern</span>(<span class="s">&quot;bubbles&quot;</span>, <span class="n">8</span>, density=<span class="n">0.7</span>)
     s3d.<span class="vb">material</span>(body, <span class="s">&quot;plastic&quot;</span>, roughness=<span class="n">0.45</span>,
                  texture=s3d.<span class="vb">texture</span>(<span class="n">32</span>, color=(dots.levels(<span class="n">0.2</span>, <span class="n">0.4</span>), <span class="s">&quot;#e9e2d0&quot;</span>, <span class="s">&quot;#c0392b&quot;</span>), height=<span class="n">0.4</span> * dots))
-    <span class="k">return</span> s3d.<span class="vb">unwrap</span>(body, by=<span class="s">&quot;build&quot;</span>)</pre><p class=cap>A bumpy gourd unwrapped with <code>by=&quot;build&quot;</code>: one strip and two caps, the dots in straight rows from end to end.</p></div></div><div class="limits"><b>Limits.</b> Each surface is laid flat by its shape: planes as they are; walls, cylinders and cones unrolled; fillets kept on the wall they round; the rest with the least stretch. Hard edges are seams. Islands keep one scale over the atlas and stand upright: V goes up the world on walls and along +Y on tops and bottoms. Call it last: an edit after it leaves the UVs of what it touches behind.</div><p class="see">See also: <a class="vlink" href="../reference/materials.html#texture"><code>texture</code></a>, <a class="vlink" href="../reference/materials.html#material"><code>material</code></a></p></article><article class="verb" id="pattern"><h3>pattern</h3><div class="sigline"><code>pattern(kind, size, octaves=1, seed=0, density=None, spread=180)</code></div><div class="what"><p>A tileable pattern over a surface, in program units, that adds, multiplies and mixes like a number.</p></div><dl class="params"><dt><code>kind</code></dt><dd>perlin, ridged, turbulence and cells (noises in -1..1); creases (a crumpled sheet, in -1..1); strands (fibres, 1 on them, 0 between); bubbles (domes in staggered rows, 0 to 1); waves (a cosine along U).</dd><dt><code>size</code></dt><dd>How far its features are apart, or a pair along U and V: brushed metal is perlin of size (40, 0.25).</dd><dt><code>octaves</code></dt><dd>1 to 10; each one adds a copy half the size and half the strength.</dd><dt><code>seed</code></dt><dd>The same seed, the same pattern.</dd><dt><code>density</code></dt><dd>strands: how many in a square of their length (3); bubbles: the share of the pitch a bubble takes (0.85).</dd><dt><code>spread</code></dt><dd>strands: the angle in degrees they lie within, about U.</dd></dl><div class="limits"><b>Limits.</b> Patterns combine with <code>+ - * /</code>, numbers and other patterns, and <code>abs</code>, <code>.min</code>, <code>.max</code>, <code>.clip(low, high)</code>, <code>.levels(low, high)</code> (0 below low, 1 above high, smooth between) and <code>.warp(other, amount)</code>. A pattern is also a noise for <a class="vlink" href="../reference/edits.html#displace"><code>displace(noise=)</code></a>.</div><p class="see">See also: <a class="vlink" href="../reference/materials.html#texture"><code>texture</code></a>, <a class="vlink" href="../reference/edits.html#displace"><code>displace</code></a></p></article><article class="verb" id="texture"><h3>texture</h3><div class="sigline"><code>texture(tile, height=None, color=None, roughness=None, px=512)</code></div><div class="what"><p>What patterns do to a surface over one tile: relief, colour and roughness, baked into maps.</p></div><dl class="params"><dt><code>tile</code></dt><dd>The tile's side in program units, or a pair along U and V. Patterns repeat within it without a seam.</dd><dt><code>height</code></dt><dd>A pattern of heights in program units. It turns the light as relief does and moves no point.</dd><dt><code>color</code></dt><dd>(pattern, "#low", ..., "#high"): the colours of the pattern's values 0 to 1, evenly spaced.</dd><dt><code>roughness</code></dt><dd>(pattern, low, high): the roughness at the pattern's values 0 and 1.</dd><dt><code>px</code></dt><dd>The side of the maps in pixels, 16 to 4096.</dd></dl><h4>Example</h4><div class="pair"><div class="stage "><img src="../assets/examples/mat_textures.webp" alt="Six balls, six textures: moulded grain, pebbled leather, bubble wrap, brushed aluminium, marble veins and kraft fibres." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_textures.glb" aria-label="Six balls, six textures: moulded grain, pebbled leather, bubble wrap, brushed aluminium, marble veins and kraft fibres.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">import</span> sand3d <span class="k">as</span> s3d
+    <span class="k">return</span> s3d.<span class="vb">unwrap</span>(body, by=<span class="s">&quot;build&quot;</span>)</pre><p class=cap>A bumpy gourd unwrapped with <code>by=&quot;build&quot;</code>: one strip and two caps, the dots in straight rows from end to end.</p></div></div><div class="limits"><b>Limits.</b> Each surface is laid flat by its shape: planes as they are; walls, cylinders and cones unrolled; fillets kept on the wall they round; the rest with the least stretch. Hard edges are seams. Islands keep one scale over the atlas and stand upright: V goes up the world on walls and along +Y on tops and bottoms. Call it last: an edit after it leaves the UVs of what it touches behind.</div><p class="see">See also: <a class="vlink" href="../reference/materials.html#texture"><code>texture</code></a>, <a class="vlink" href="../reference/materials.html#material"><code>material</code></a></p></article><article class="verb" id="pattern"><h3>pattern</h3><div class="sigline"><code>pattern(kind, size, octaves=1, seed=0, density=None, spread=180)</code></div><div class="what"><p>A tileable pattern over a surface, in program units, that adds, multiplies and mixes like a number.</p></div><dl class="params"><dt><code>kind</code></dt><dd>perlin, ridged, turbulence and cells (noises in -1..1); creases (a crumpled sheet, in -1..1); strands (fibres, 1 on them, 0 between); bubbles (domes in staggered rows, 0 to 1); waves (a cosine along U); plates (cells split by straight cracks, 0 on a crack, 1 a quarter of a cell inside); scales (round scales in staggered, overlapping rows, 0 on a rim, 1 at the heart; size is across and row); bricks (a running bond: 0 in the joints, a shade of its own, 0.6 to 1, on each brick; size is (length, height)); dots (round dots of every size, small, middling and large, scattered about size apart; 1 on a dot).</dd><dt><code>size</code></dt><dd>How far its features are apart, or a pair along U and V: brushed metal is perlin of size (40, 0.25).</dd><dt><code>octaves</code></dt><dd>1 to 10; each one adds a copy half the size and half the strength.</dd><dt><code>seed</code></dt><dd>The same seed, the same pattern.</dd><dt><code>density</code></dt><dd>strands: how many in a square of their length (3); bubbles: the share of the pitch a bubble takes (0.85); bricks: the joint's width as a share of the brick's height (0.08); dots: a middling dot's radius as a share of size (0.2).</dd><dt><code>spread</code></dt><dd>strands: the angle in degrees they lie within, about U.</dd></dl><div class="limits"><b>Limits.</b> Patterns combine with <code>+ - * /</code>, numbers and other patterns, and <code>abs</code>, <code>.min</code>, <code>.max</code>, <code>.clip(low, high)</code>, <code>.levels(low, high)</code> (0 below low, 1 above high, smooth between), <code>.steps(a, b, …)</code> (flat tones with hard edges at those values: 0, then an even step at each, 1 above the last; the toon look's bands), <code>.warp(other, amount)</code>, <code>.shift(du, dv)</code> (moved, in lengths), <code>.scale(k)</code> (k times larger, or a pair along U and V) and <code>.turn(angle)</code> (a quarter turn at a time, so it still tiles: what ran along U runs along V). Drawn as ink: <code>.hatch(spacing, cross=True)</code> (lines <code>spacing</code> apart, thicker where the pattern is higher, crossed where it passes 0.5, as an engraving or a comic shades) and <code>.halftone(spacing)</code> (printed dots in staggered rows, each as large as the pattern is high). A pattern is also a noise for <a class="vlink" href="../reference/edits.html#displace"><code>displace(noise=)</code></a>.</div><p class="see">See also: <a class="vlink" href="../reference/materials.html#texture"><code>texture</code></a>, <a class="vlink" href="../reference/edits.html#displace"><code>displace</code></a></p></article><article class="verb" id="texture"><h3>texture</h3><div class="sigline"><code>texture(tile, height=None, color=None, roughness=None, px=512, flow=None, tint=None, emission=None)</code></div><div class="what"><p>What patterns do to a surface over one tile: relief, colour and roughness, baked into maps.</p></div><dl class="params"><dt><code>tile</code></dt><dd>The tile's side in program units, or a pair along U and V. Patterns repeat within it without a seam.</dd><dt><code>height</code></dt><dd>A pattern of heights in program units. It turns the light as relief does and moves no point.</dd><dt><code>color</code></dt><dd>(pattern, "#low", ..., "#high"): the colours of the pattern's values 0 to 1, evenly spaced.</dd><dt><code>roughness</code></dt><dd>(pattern, low, high): the roughness at the pattern's values 0 and 1.</dd><dt><code>px</code></dt><dd>The side of the maps in pixels, 16 to 4096.</dd><dt><code>flow</code></dt><dd>Sets the texture moving: (along U, along V) in program units a second, or one number along V.</dd><dt><code>tint</code></dt><dd>(pattern, low, ..., high), in place of <code>color</code>: factors on the material's own colour at the pattern's values 0 to 1, evenly spaced. 1 keeps the colour, under 1 darkens it, over 1 lightens it; one texture dresses a red stone and a grey one, each in its colour.</dd><dt><code>emission</code></dt><dd>(pattern, "#colour") or (pattern, "#colour", strength): light the surface gives off, the colour where the pattern is 1, none at 0; strength (1) above 1 for glare. Lava between cracks, runes, glowing veins. The GLB carries an emissive map, with KHR_materials_emissive_strength above 1.</dd></dl><h4>Example</h4><div class="pair"><div class="stage "><img src="../assets/examples/mat_textures.webp" alt="Six balls, six textures: moulded grain, pebbled leather, bubble wrap, brushed aluminium, marble veins and kraft fibres." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_textures.glb" aria-label="Six balls, six textures: moulded grain, pebbled leather, bubble wrap, brushed aluminium, marble veins and kraft fibres.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">import</span> sand3d <span class="k">as</span> s3d
 
 
 <span class="k">def</span> looks():
@@ -219,7 +219,7 @@
         s3d.<span class="vb">material</span>(label, <span class="s">&quot;plastic&quot;</span>, color=<span class="s">&quot;#ffffff&quot;</span>)
         parts.extend([s3d.<span class="vb">at</span>(tile, on=frame), s3d.<span class="vb">at</span>(ball, on=frame, z=<span class="n">2</span>),
                       s3d.<span class="vb">at</span>(label, on=frame, y=-diameter / <span class="n">2</span> - label_gap, z=<span class="n">2</span>)])
-    <span class="k">return</span> s3d.<span class="vb">assembly</span>(<span class="s">&quot;textures&quot;</span>, parts)</pre><p class=cap>Six balls, six textures: moulded grain, pebbled leather, bubble wrap, brushed aluminium, marble veins and kraft fibres.</p></div></div><div class="limits"><b>Limits.</b> Worn with <a class="vlink" href="../reference/materials.html#material"><code>material(ob, kind, texture=...)</code></a> on parts <a class="vlink" href="../reference/materials.html#unwrap"><code>unwrap</code></a> has been called on. The material's colour is replaced by the texture's colour when it has one.</div><p class="see">See also: <a class="vlink" href="../reference/materials.html#pattern"><code>pattern</code></a>, <a class="vlink" href="../reference/materials.html#material"><code>material</code></a>, <a class="vlink" href="../reference/materials.html#unwrap"><code>unwrap</code></a></p></article><div class="pair example"><div class="stage "><img src="../assets/examples/mat_textures.webp" alt="Click the model to turn it: the relief is in the normal maps, the spheres stay smooth." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_textures.glb" aria-label="Click the model to turn it: the relief is in the normal maps, the spheres stay smooth.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">import</span> sand3d <span class="k">as</span> s3d
+    <span class="k">return</span> s3d.<span class="vb">assembly</span>(<span class="s">&quot;textures&quot;</span>, parts)</pre><p class=cap>Six balls, six textures: moulded grain, pebbled leather, bubble wrap, brushed aluminium, marble veins and kraft fibres.</p></div></div><div class="limits"><b>Limits.</b> Worn with <a class="vlink" href="../reference/materials.html#material"><code>material(ob, kind, texture=...)</code></a> on parts <a class="vlink" href="../reference/materials.html#unwrap"><code>unwrap</code></a> has been called on. The material's colour is replaced by the texture's colour when it has one, and worked into it by a tint; a tint needs a plain colour, not a colour function. A flowing texture slides a whole number of tiles a loop, so it loops without a seam; every flow in a GLB shares the longest loop, one animation named "flow", and each speed is rounded to close it. The GLB animates the textures' offsets with KHR_animation_pointer, which Blender and Godot play; viewers without it show the texture still. A texture's colour can be worked on, each giving a new texture: <code>.layer(pattern, low, high)</code> (the colour times low where the pattern is 0, high where it is 1, layers piling up), <code>.bevel(depth, amount=0.25)</code> (relief painted in as light from above shows it: a light edge along the top of each shape of the colour's pattern, a dark one along its bottom, V up), <code>.vary(size, amount=0.12)</code> (tone changing slowly over the surface, so the repeat is not seen) and <code>.grain(size, amount=0.06)</code> (a fine speckle). <code>.dab(pattern, &quot;#colour&quot;)</code> lays a colour of its own over the texture where the pattern is 1: flowers on a crown, whatever the crown's colour. <code>.hue(degrees, saturation=0, value=0)</code> turns its colours (its own, its dabs', its glow's; a tint's factors keep to the material's colour), and <code>.variants(n, seed=0, size=0.12, hue=6, tone=0.06)</code> gives n versions of it, the first itself: each reads its patterns elsewhere, a little larger or smaller, its colours a little turned; wear one on each copy of an object and no two neighbours look alike. On a texture with no colour they work the material's own, as a tint. What a flat or toon light no longer shows of a surface, they paint back into its colour.</div><p class="see">See also: <a class="vlink" href="../reference/materials.html#pattern"><code>pattern</code></a>, <a class="vlink" href="../reference/materials.html#material"><code>material</code></a>, <a class="vlink" href="../reference/materials.html#unwrap"><code>unwrap</code></a></p></article><div class="pair example"><div class="stage "><img src="../assets/examples/mat_textures.webp" alt="Click the model to turn it: the relief is in the normal maps, the spheres stay smooth." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_textures.glb" aria-label="Click the model to turn it: the relief is in the normal maps, the spheres stay smooth.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">import</span> sand3d <span class="k">as</span> s3d
 
 
 <span class="k">def</span> looks():
@@ -260,7 +260,391 @@
         s3d.<span class="vb">material</span>(label, <span class="s">&quot;plastic&quot;</span>, color=<span class="s">&quot;#ffffff&quot;</span>)
         parts.extend([s3d.<span class="vb">at</span>(tile, on=frame), s3d.<span class="vb">at</span>(ball, on=frame, z=<span class="n">2</span>),
                       s3d.<span class="vb">at</span>(label, on=frame, y=-diameter / <span class="n">2</span> - label_gap, z=<span class="n">2</span>)])
-    <span class="k">return</span> s3d.<span class="vb">assembly</span>(<span class="s">&quot;textures&quot;</span>, parts)</pre><p class=cap>Click the model to turn it: the relief is in the normal maps, the spheres stay smooth.</p></div></div><article class="verb" id="decal"><h3>decal</h3><div class="sigline"><code>decal(name, image, w, h=None, roughness=0.5)</code></div><div class="what"><p>An image file (PNG or JPEG) on a flat sheet w across, where its alpha lets it show: a sticker, a label, a print.</p></div><dl class="params"><dt><code>name</code></dt><dd>The decal's name.</dd><dt><code>image</code></dt><dd>The image file. Its alpha is kept, so round corners and bare ink show the surface under them.</dd><dt><code>w</code></dt><dd>Its width in program units.</dd><dt><code>h</code></dt><dd>Its height; by default the image's own proportions.</dd><dt><code>roughness</code></dt><dd>0 to 1.</dd></dl><h4>Example</h4><div class="pair"><div class="stage "><img src="../assets/examples/mat_decal.webp" alt="A label 80 mm across on the lid of a parcel." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_decal.glb" aria-label="A label 80 mm across on the lid of a parcel.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">from</span> pathlib <span class="k">import</span> Path
+    <span class="k">return</span> s3d.<span class="vb">assembly</span>(<span class="s">&quot;textures&quot;</span>, parts)</pre><p class=cap>Click the model to turn it: the relief is in the normal maps, the spheres stay smooth.</p></div></div><p>Natural materials come from the same patterns. Wood is waves bent by a stretched noise, with fine fibres along the grain: wider and wilder rings for oak and walnut, fine and pale for birch. Bark follows the trunk, V up the wall: ridged furrows for oak, <code>plates</code> split by cracks for pine, short dark lenticels across a white skin for birch, a smooth mottled grey for beech. Stone is cells for its joints, ridged noise for its cracks and a broad noise for its stains; granite is fine speckles, sandstone stretched layers, and a mossy rock blends its moss in by a noise. Crystal is creases for its facets, over a tinted glass, with frost, veils or flaws in its roughness. Precious things too: gold is a metal brushed along one way, dented by cells and tarnished in its hollows; marble is ridged veins bent by a noise across a white stone; ruby, sapphire and a cut emerald are creases over a dense glass, with silk or a jardin of flaws inside. Scales come in every colour: <code>scales</code> overlap in staggered rows for fish, koi, a mermaid's tail (its colour shifting by a noise) or pearl; small ones under bands of markings for snakes; <code>plates</code> with deep cracks for a dragon's hide.</p><div class="pair example"><div class="stage "><img src="../assets/examples/mat_nature.webp" alt="Four woods, four barks, four stones, four crystals, five precious materials and ten scales, each unwrapped and textured at its own scale." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_nature.glb" aria-label="Four woods, four barks, four stones, four crystals, five precious materials and ten scales, each unwrapped and textured at its own scale.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">import</span> math
+
+<span class="k">import</span> sand3d <span class="k">as</span> s3d
+
+
+<span class="k">def</span> p(kind, size, octaves=<span class="n">1</span>, seed=<span class="n">0</span>, **extra):
+    <span class="k">return</span> s3d.<span class="vb">pattern</span>(kind, size, octaves=octaves, seed=seed, **extra)
+
+
+<span class="k">def</span> grain(seed, rings_apart, wobble, bend):
+    <span class="s">&quot;&quot;&quot;Growth rings along V, bent by a noise stretched along the grain, and fibres.&quot;&quot;&quot;</span>
+    rings = p(<span class="s">&quot;waves&quot;</span>, rings_apart).warp(p(<span class="s">&quot;perlin&quot;</span>, (wobble, <span class="n">4</span> * wobble), <span class="n">3</span>, seed), bend)
+    fibres = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">0.4</span>, <span class="n">18</span>), <span class="n">3</span>, seed + <span class="n">1</span>)
+    <span class="k">return</span> rings, fibres
+
+
+<span class="k">def</span> woods():
+    oak_rings, oak_fibres = grain(<span class="n">4</span>, <span class="n">7</span>, <span class="n">25</span>, <span class="n">9</span>)
+    knots = p(<span class="s">&quot;cells&quot;</span>, <span class="n">70</span>, seed=<span class="n">6</span>).levels(<span class="n">0.6</span>, <span class="n">0.95</span>)
+    pine_rings, pine_fibres = grain(<span class="n">20</span>, <span class="n">9</span>, <span class="n">40</span>, <span class="n">6</span>)
+    resin = p(<span class="s">&quot;cells&quot;</span>, <span class="n">60</span>, seed=<span class="n">22</span>).levels(<span class="n">0.7</span>, <span class="n">0.95</span>)
+    walnut_rings, walnut_fibres = grain(<span class="n">30</span>, <span class="n">5</span>, <span class="n">15</span>, <span class="n">14</span>)
+    birch_rings, birch_fibres = grain(<span class="n">40</span>, <span class="n">3</span>, <span class="n">50</span>, <span class="n">3</span>)
+    <span class="k">return</span> {
+        <span class="s">&quot;oak&quot;</span>: (<span class="s">&quot;oak&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            (<span class="n">60</span>, <span class="n">140</span>), height=<span class="n">0.03</span> * oak_rings + <span class="n">0.03</span> * oak_fibres - <span class="n">0.1</span> * knots,
+            color=(<span class="n">0.55</span> + <span class="n">0.18</span> * oak_rings + <span class="n">0.22</span> * oak_fibres - <span class="n">0.5</span> * knots,
+                   <span class="s">&quot;#4a2e18&quot;</span>, <span class="s">&quot;#7d5030&quot;</span>, <span class="s">&quot;#a8774a&quot;</span>, <span class="s">&quot;#c99a68&quot;</span>),
+            roughness=(<span class="n">0.5</span> + <span class="n">0.5</span> * oak_fibres, <span class="n">0.5</span>, <span class="n">0.75</span>))),
+        <span class="s">&quot;pine&quot;</span>: (<span class="s">&quot;pine&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            (<span class="n">60</span>, <span class="n">140</span>), height=<span class="n">0.04</span> * pine_rings + <span class="n">0.02</span> * pine_fibres,
+            color=(<span class="n">0.6</span> + <span class="n">0.3</span> * pine_rings + <span class="n">0.1</span> * pine_fibres - <span class="n">0.6</span> * resin,
+                   <span class="s">&quot;#6b3a14&quot;</span>, <span class="s">&quot;#b9773a&quot;</span>, <span class="s">&quot;#e2b77c&quot;</span>, <span class="s">&quot;#f2d7a6&quot;</span>),
+            roughness=(<span class="n">0.5</span> + <span class="n">0.5</span> * pine_fibres - resin, <span class="n">0.35</span>, <span class="n">0.7</span>))),
+        <span class="s">&quot;walnut&quot;</span>: (<span class="s">&quot;walnut&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            (<span class="n">60</span>, <span class="n">140</span>), height=<span class="n">0.02</span> * walnut_rings + <span class="n">0.03</span> * walnut_fibres,
+            color=(<span class="n">0.5</span> + <span class="n">0.2</span> * walnut_rings + <span class="n">0.25</span> * walnut_fibres,
+                   <span class="s">&quot;#24140c&quot;</span>, <span class="s">&quot;#432819&quot;</span>, <span class="s">&quot;#634029&quot;</span>, <span class="s">&quot;#82593a&quot;</span>),
+            roughness=(<span class="n">0.5</span> + <span class="n">0.5</span> * walnut_fibres, <span class="n">0.35</span>, <span class="n">0.55</span>))),
+        <span class="s">&quot;birch&quot;</span>: (<span class="s">&quot;birch&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            (<span class="n">60</span>, <span class="n">140</span>), height=<span class="n">0.01</span> * birch_rings + <span class="n">0.02</span> * birch_fibres,
+            color=(<span class="n">0.55</span> + <span class="n">0.1</span> * birch_rings + <span class="n">0.25</span> * birch_fibres,
+                   <span class="s">&quot;#b89466&quot;</span>, <span class="s">&quot;#d4b48a&quot;</span>, <span class="s">&quot;#e6cfa8&quot;</span>, <span class="s">&quot;#f1e2c4&quot;</span>),
+            roughness=(<span class="n">0.5</span> + <span class="n">0.5</span> * birch_fibres, <span class="n">0.5</span>, <span class="n">0.7</span>))),
+    }
+
+
+<span class="k">def</span> barks():
+    furrows = p(<span class="s">&quot;ridged&quot;</span>, (<span class="n">9</span>, <span class="n">60</span>), <span class="n">3</span>, <span class="n">50</span>).warp(p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">30</span>, <span class="n">80</span>), <span class="n">2</span>, <span class="n">51</span>), <span class="n">5</span>)
+    plates = p(<span class="s">&quot;plates&quot;</span>, (<span class="n">11</span>, <span class="n">26</span>), <span class="n">1</span>, <span class="n">60</span>).warp(p(<span class="s">&quot;perlin&quot;</span>, <span class="n">12</span>, <span class="n">3</span>, <span class="n">61</span>), <span class="n">1.5</span>)
+    flakes = p(<span class="s">&quot;turbulence&quot;</span>, (<span class="n">5</span>, <span class="n">3</span>), <span class="n">3</span>, <span class="n">62</span>)
+    shade = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">20</span>, <span class="n">30</span>), <span class="n">2</span>, <span class="n">63</span>)
+    lenticels = p(<span class="s">&quot;strands&quot;</span>, (<span class="n">14</span>, <span class="n">1.2</span>), seed=<span class="n">70</span>, density=<span class="n">2</span>, spread=<span class="n">8</span>)
+    scars = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">60</span>, <span class="n">25</span>), <span class="n">3</span>, <span class="n">71</span>).levels(<span class="n">0.35</span>, <span class="n">0.6</span>)
+    peel = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">40</span>, <span class="n">12</span>), <span class="n">3</span>, <span class="n">72</span>)
+    mottle = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">30</span>, <span class="n">4</span>, <span class="n">80</span>)
+    lichen = p(<span class="s">&quot;cells&quot;</span>, <span class="n">12</span>, <span class="n">2</span>, <span class="n">81</span>).levels(<span class="n">0.3</span>, <span class="n">0.8</span>) * p(<span class="s">&quot;perlin&quot;</span>, <span class="n">50</span>, <span class="n">2</span>, <span class="n">82</span>).levels(<span class="n">0.2</span>, <span class="n">0.6</span>)
+    <span class="k">return</span> {
+        <span class="s">&quot;oak bark&quot;</span>: (<span class="s">&quot;bark&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            (<span class="n">60</span>, <span class="n">120</span>), height=<span class="n">3</span> * furrows,
+            color=(<span class="n">0.5</span> + <span class="n">0.4</span> * furrows + <span class="n">0.1</span> * mottle, <span class="s">&quot;#1f1914&quot;</span>, <span class="s">&quot;#3d3229&quot;</span>, <span class="s">&quot;#62574b&quot;</span>, <span class="s">&quot;#857b6c&quot;</span>),
+            roughness=(furrows.levels(-<span class="n">1</span>, <span class="n">1</span>), <span class="n">0.95</span>, <span class="n">0.8</span>))),
+        <span class="s">&quot;pine bark&quot;</span>: (<span class="s">&quot;bark&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            (<span class="n">60</span>, <span class="n">120</span>), height=<span class="n">2.5</span> * plates.levels(<span class="n">0</span>, <span class="n">0.6</span>) + <span class="n">0.5</span> * flakes,
+            color=(plates.levels(<span class="n">0.03</span>, <span class="n">0.4</span>) * (<span class="n">0.5</span> + <span class="n">0.3</span> * shade + <span class="n">0.25</span> * flakes),
+                   <span class="s">&quot;#140d09&quot;</span>, <span class="s">&quot;#5a2c18&quot;</span>, <span class="s">&quot;#8f4a28&quot;</span>, <span class="s">&quot;#b5703f&quot;</span>, <span class="s">&quot;#9a8676&quot;</span>),
+            roughness=(plates.levels(<span class="n">0</span>, <span class="n">0.3</span>), <span class="n">1.0</span>, <span class="n">0.8</span>))),
+        <span class="s">&quot;birch bark&quot;</span>: (<span class="s">&quot;birch&quot;</span>, dict(roughness=<span class="n">0.6</span>), s3d.<span class="vb">texture</span>(
+            (<span class="n">60</span>, <span class="n">120</span>), height=-<span class="n">0.3</span> * lenticels - <span class="n">0.6</span> * scars + <span class="n">0.1</span> * peel,
+            color=(<span class="n">0.85</span> + <span class="n">0.12</span> * peel - <span class="n">0.9</span> * lenticels - <span class="n">0.9</span> * scars,
+                   <span class="s">&quot;#1c1a18&quot;</span>, <span class="s">&quot;#5e5a54&quot;</span>, <span class="s">&quot;#d9d4c8&quot;</span>, <span class="s">&quot;#f3f0e8&quot;</span>),
+            roughness=(lenticels + scars, <span class="n">0.55</span>, <span class="n">0.9</span>))),
+        <span class="s">&quot;beech bark&quot;</span>: (<span class="s">&quot;bark&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            (<span class="n">60</span>, <span class="n">120</span>), height=<span class="n">0.15</span> * mottle + <span class="n">0.2</span> * lichen,
+            color=(<span class="n">0.45</span> + <span class="n">0.35</span> * mottle + <span class="n">0.4</span> * lichen, <span class="s">&quot;#3e403f&quot;</span>, <span class="s">&quot;#5f625f&quot;</span>, <span class="s">&quot;#81847f&quot;</span>, <span class="s">&quot;#8f9a68&quot;</span>),
+            roughness=(<span class="n">0.5</span> + <span class="n">0.5</span> * mottle, <span class="n">0.6</span>, <span class="n">0.8</span>))),
+    }
+
+
+<span class="k">def</span> stones():
+    joints = p(<span class="s">&quot;cells&quot;</span>, <span class="n">26</span>, <span class="n">2</span>, <span class="n">8</span>)
+    cracks = p(<span class="s">&quot;ridged&quot;</span>, <span class="n">45</span>, <span class="n">2</span>, <span class="n">9</span>).levels(<span class="n">0.7</span>, <span class="n">0.95</span>)
+    blotch = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">35</span>, <span class="n">4</span>, <span class="n">7</span>)
+    grit = p(<span class="s">&quot;turbulence&quot;</span>, <span class="n">2.5</span>, <span class="n">3</span>, <span class="n">10</span>)
+    speckle = p(<span class="s">&quot;cells&quot;</span>, <span class="n">1.6</span>, <span class="n">2</span>, <span class="n">90</span>)
+    layers = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">300</span>, <span class="n">6</span>), <span class="n">3</span>, <span class="n">91</span>).warp(p(<span class="s">&quot;perlin&quot;</span>, <span class="n">60</span>, <span class="n">2</span>, <span class="n">92</span>), <span class="n">3</span>)
+    moss = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">40</span>, <span class="n">4</span>, <span class="n">94</span>).levels(<span class="n">0.0</span>, <span class="n">0.35</span>)
+    fuzz = p(<span class="s">&quot;turbulence&quot;</span>, <span class="n">1.5</span>, <span class="n">3</span>, <span class="n">95</span>)
+    <span class="k">return</span> {
+        <span class="s">&quot;rock&quot;</span>: (<span class="s">&quot;rock&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            <span class="n">80</span>, height=<span class="n">0.8</span> * joints + <span class="n">0.15</span> * grit - <span class="n">0.8</span> * cracks,
+            color=(<span class="n">0.5</span> + <span class="n">0.5</span> * blotch + <span class="n">0.15</span> * joints + <span class="n">0.12</span> * grit - <span class="n">0.5</span> * cracks,
+                   <span class="s">&quot;#2f2c29&quot;</span>, <span class="s">&quot;#55514b&quot;</span>, <span class="s">&quot;#7d786e&quot;</span>, <span class="s">&quot;#a39d90&quot;</span>),
+            roughness=(<span class="n">0.5</span> + <span class="n">0.5</span> * grit, <span class="n">0.75</span>, <span class="n">0.95</span>))),
+        <span class="s">&quot;granite&quot;</span>: (<span class="s">&quot;rock&quot;</span>, dict(roughness=<span class="n">0.6</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">40</span>, height=<span class="n">0.08</span> * speckle + <span class="n">0.05</span> * grit,
+            color=(<span class="n">0.5</span> + <span class="n">0.5</span> * speckle + <span class="n">0.15</span> * blotch,
+                   <span class="s">&quot;#1d1c1e&quot;</span>, <span class="s">&quot;#7a7372&quot;</span>, <span class="s">&quot;#c9a9a0&quot;</span>, <span class="s">&quot;#e9e1dc&quot;</span>),
+            roughness=(<span class="n">0.5</span> + <span class="n">0.5</span> * speckle, <span class="n">0.35</span>, <span class="n">0.7</span>))),
+        <span class="s">&quot;sandstone&quot;</span>: (<span class="s">&quot;rock&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            <span class="n">80</span>, height=<span class="n">0.6</span> * layers + <span class="n">0.1</span> * grit,
+            color=(<span class="n">0.5</span> + <span class="n">0.4</span> * layers + <span class="n">0.1</span> * grit, <span class="s">&quot;#7a5a3a&quot;</span>, <span class="s">&quot;#a88158&quot;</span>, <span class="s">&quot;#c9a77c&quot;</span>, <span class="s">&quot;#e0c9a0&quot;</span>),
+            roughness=(<span class="n">0.5</span> + <span class="n">0.5</span> * grit, <span class="n">0.85</span>, <span class="n">0.98</span>))),
+        <span class="s">&quot;mossy rock&quot;</span>: (<span class="s">&quot;rock&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            <span class="n">80</span>, height=<span class="n">0.6</span> * joints - <span class="n">0.6</span> * cracks + <span class="n">0.5</span> * moss * (<span class="n">0.6</span> + <span class="n">0.4</span> * fuzz),
+            color=(<span class="n">0.45</span> * (<span class="n">0.5</span> + <span class="n">0.5</span> * blotch) * (<span class="n">1</span> - moss) + moss * (<span class="n">0.75</span> + <span class="n">0.25</span> * fuzz),
+                   <span class="s">&quot;#3a3934&quot;</span>, <span class="s">&quot;#6f6c63&quot;</span>, <span class="s">&quot;#4f6a2a&quot;</span>, <span class="s">&quot;#7d9a3c&quot;</span>),
+            roughness=(moss, <span class="n">0.85</span>, <span class="n">1.0</span>))),
+    }
+
+
+<span class="k">def</span> crystals():
+    facets = p(<span class="s">&quot;creases&quot;</span>, <span class="n">14</span>, <span class="n">2</span>, <span class="n">11</span>)
+    glow = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">25</span>, <span class="n">2</span>, <span class="n">12</span>)
+    frost = p(<span class="s">&quot;cells&quot;</span>, <span class="n">9</span>, seed=<span class="n">13</span>).levels(<span class="n">0.4</span>, <span class="n">0.9</span>)
+    veils = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">8</span>, <span class="n">40</span>), <span class="n">3</span>, <span class="n">14</span>).levels(<span class="n">0.2</span>, <span class="n">0.7</span>)
+    flaws = p(<span class="s">&quot;cells&quot;</span>, <span class="n">18</span>, <span class="n">2</span>, <span class="n">15</span>).levels(<span class="n">0.5</span>, <span class="n">0.95</span>)
+    <span class="k">return</span> {
+        <span class="s">&quot;amethyst&quot;</span>: (<span class="s">&quot;glass&quot;</span>, dict(transmission=<span class="n">0.85</span>, ior=<span class="n">1.54</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">40</span>, height=<span class="n">0.25</span> * facets,
+            color=(<span class="n">0.5</span> + <span class="n">0.5</span> * glow, <span class="s">&quot;#4b2a8c&quot;</span>, <span class="s">&quot;#8a5cd6&quot;</span>, <span class="s">&quot;#d2b8ff&quot;</span>),
+            roughness=(frost, <span class="n">0.02</span>, <span class="n">0.35</span>))),
+        <span class="s">&quot;quartz&quot;</span>: (<span class="s">&quot;glass&quot;</span>, dict(transmission=<span class="n">0.95</span>, ior=<span class="n">1.54</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">40</span>, height=<span class="n">0.2</span> * facets,
+            color=(veils, <span class="s">&quot;#e9eef2&quot;</span>, <span class="s">&quot;#ffffff&quot;</span>),
+            roughness=(veils, <span class="n">0.0</span>, <span class="n">0.45</span>))),
+        <span class="s">&quot;emerald&quot;</span>: (<span class="s">&quot;glass&quot;</span>, dict(transmission=<span class="n">0.8</span>, ior=<span class="n">1.58</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">40</span>, height=<span class="n">0.2</span> * facets,
+            color=(<span class="n">0.6</span> + <span class="n">0.4</span> * glow - <span class="n">0.6</span> * flaws, <span class="s">&quot;#0b3d24&quot;</span>, <span class="s">&quot;#17824a&quot;</span>, <span class="s">&quot;#5fd08e&quot;</span>),
+            roughness=(flaws, <span class="n">0.02</span>, <span class="n">0.3</span>))),
+        <span class="s">&quot;citrine&quot;</span>: (<span class="s">&quot;glass&quot;</span>, dict(transmission=<span class="n">0.85</span>, ior=<span class="n">1.54</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">40</span>, height=<span class="n">0.25</span> * facets,
+            color=(<span class="n">0.5</span> + <span class="n">0.5</span> * glow, <span class="s">&quot;#a4470c&quot;</span>, <span class="s">&quot;#e8901f&quot;</span>, <span class="s">&quot;#ffd36b&quot;</span>),
+            roughness=(frost, <span class="n">0.02</span>, <span class="n">0.3</span>))),
+    }
+
+
+<span class="k">def</span> precious():
+    <span class="s">&quot;&quot;&quot;Gold, marble and three cut gems: the treasures and ruins of a sunken city.&quot;&quot;&quot;</span>
+    brushed = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">0.6</span>, <span class="n">30</span>), <span class="n">2</span>, <span class="n">110</span>)
+    dents = p(<span class="s">&quot;cells&quot;</span>, <span class="n">12</span>, <span class="n">2</span>, <span class="n">111</span>).levels(<span class="n">0.45</span>, <span class="n">0.95</span>)
+    tarnish = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">22</span>, <span class="n">3</span>, <span class="n">112</span>).levels(<span class="n">0.25</span>, <span class="n">0.75</span>)
+    veins = p(<span class="s">&quot;ridged&quot;</span>, <span class="n">45</span>, <span class="n">3</span>, <span class="n">120</span>).warp(p(<span class="s">&quot;perlin&quot;</span>, <span class="n">35</span>, <span class="n">3</span>, <span class="n">121</span>), <span class="n">12</span>).levels(<span class="n">0.7</span>, <span class="n">0.96</span>)
+    clouds = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">60</span>, <span class="n">3</span>, <span class="n">122</span>)
+    facets = p(<span class="s">&quot;creases&quot;</span>, <span class="n">10</span>, <span class="n">1</span>, <span class="n">140</span>)
+    fire = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">18</span>, <span class="n">2</span>, <span class="n">141</span>)
+    silk = p(<span class="s">&quot;strands&quot;</span>, (<span class="n">12</span>, <span class="n">0.8</span>), seed=<span class="n">142</span>, density=<span class="n">3</span>, spread=<span class="n">60</span>)
+    garden = p(<span class="s">&quot;cells&quot;</span>, <span class="n">14</span>, <span class="n">2</span>, <span class="n">143</span>).levels(<span class="n">0.55</span>, <span class="n">0.95</span>)
+    <span class="k">return</span> {
+        <span class="s">&quot;gold&quot;</span>: (<span class="s">&quot;brass&quot;</span>, dict(metallic=<span class="n">1.0</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">40</span>, height=<span class="n">0.05</span> * brushed - <span class="n">0.5</span> * dents,
+            color=(<span class="n">0.65</span> + <span class="n">0.25</span> * brushed - <span class="n">0.45</span> * dents - <span class="n">0.5</span> * tarnish,
+                   <span class="s">&quot;#3e2606&quot;</span>, <span class="s">&quot;#8f5e12&quot;</span>, <span class="s">&quot;#d99a26&quot;</span>, <span class="s">&quot;#ffd25a&quot;</span>, <span class="s">&quot;#fff0b0&quot;</span>),
+            roughness=(<span class="n">0.25</span> + <span class="n">0.5</span> * dents + <span class="n">0.6</span> * tarnish, <span class="n">0.08</span>, <span class="n">0.65</span>))),
+        <span class="s">&quot;marble&quot;</span>: (<span class="s">&quot;marble&quot;</span>, {}, s3d.<span class="vb">texture</span>(
+            <span class="n">120</span>, height=-<span class="n">0.05</span> * veins,
+            color=(<span class="n">0.85</span> + <span class="n">0.12</span> * clouds - <span class="n">0.9</span> * veins, <span class="s">&quot;#4a4a50&quot;</span>, <span class="s">&quot;#9a9894&quot;</span>, <span class="s">&quot;#e9e6df&quot;</span>, <span class="s">&quot;#fbf9f4&quot;</span>),
+            roughness=(veins, <span class="n">0.12</span>, <span class="n">0.3</span>))),
+        <span class="s">&quot;ruby&quot;</span>: (<span class="s">&quot;glass&quot;</span>, dict(transmission=<span class="n">0.8</span>, ior=<span class="n">1.77</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">30</span>, height=<span class="n">0.2</span> * facets,
+            color=(<span class="n">0.55</span> + <span class="n">0.45</span> * fire - <span class="n">0.3</span> * silk, <span class="s">&quot;#4a0510&quot;</span>, <span class="s">&quot;#b3122a&quot;</span>, <span class="s">&quot;#ff5a75&quot;</span>),
+            roughness=(silk, <span class="n">0.02</span>, <span class="n">0.25</span>))),
+        <span class="s">&quot;sapphire&quot;</span>: (<span class="s">&quot;glass&quot;</span>, dict(transmission=<span class="n">0.8</span>, ior=<span class="n">1.77</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">30</span>, height=<span class="n">0.2</span> * facets,
+            color=(<span class="n">0.55</span> + <span class="n">0.45</span> * fire - <span class="n">0.3</span> * silk, <span class="s">&quot;#06164a&quot;</span>, <span class="s">&quot;#1846b8&quot;</span>, <span class="s">&quot;#6f98ff&quot;</span>),
+            roughness=(silk, <span class="n">0.02</span>, <span class="n">0.25</span>))),
+        <span class="s">&quot;cut emerald&quot;</span>: (<span class="s">&quot;glass&quot;</span>, dict(transmission=<span class="n">0.75</span>, ior=<span class="n">1.58</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">30</span>, height=<span class="n">0.15</span> * facets,
+            color=(<span class="n">0.6</span> + <span class="n">0.4</span> * fire - <span class="n">0.5</span> * garden, <span class="s">&quot;#073a22&quot;</span>, <span class="s">&quot;#13804a&quot;</span>, <span class="s">&quot;#5fd895&quot;</span>),
+            roughness=(garden, <span class="n">0.02</span>, <span class="n">0.3</span>))),
+    }
+
+
+<span class="k">def</span> scales():
+    <span class="s">&quot;&quot;&quot;Scales of every kind and colour. Fish scales overlap in staggered rows, each lit at its
+    heart and dark at the rim the next row covers; dragon scales are plates split by deep
+    cracks; snake scales are small, under bands of markings; a mermaid&#x27;s shift their colour
+    across the skin.&quot;&quot;&quot;</span>
+    fish = p(<span class="s">&quot;scales&quot;</span>, (<span class="n">6</span>, <span class="n">4</span>), seed=<span class="n">160</span>)
+    dragon = p(<span class="s">&quot;plates&quot;</span>, (<span class="n">7</span>, <span class="n">5</span>), <span class="n">1</span>, <span class="n">161</span>)
+    snake = p(<span class="s">&quot;scales&quot;</span>, (<span class="n">3</span>, <span class="n">2.2</span>), seed=<span class="n">162</span>)
+    bands = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">60</span>, <span class="n">9</span>), <span class="n">2</span>, <span class="n">163</span>).warp(p(<span class="s">&quot;perlin&quot;</span>, <span class="n">30</span>, <span class="n">1</span>, <span class="n">164</span>), <span class="n">4</span>).levels(<span class="n">0.1</span>, <span class="n">0.25</span>)
+    shimmer = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">40</span>, <span class="n">2</span>, <span class="n">165</span>)
+    sheen = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">25</span>, <span class="n">2</span>, <span class="n">166</span>)
+
+    <span class="k">def</span> fish_scales(*tones):
+        <span class="k">return</span> (<span class="s">&quot;leather&quot;</span>, dict(roughness=<span class="n">0.35</span>), s3d.<span class="vb">texture</span>(
+            (<span class="n">30</span>, <span class="n">40</span>), height=<span class="n">0.5</span> * fish,
+            color=(fish.levels(<span class="n">0.0</span>, <span class="n">0.9</span>) * (<span class="n">0.75</span> + <span class="n">0.25</span> * sheen), *tones),
+            roughness=(fish, <span class="n">0.55</span>, <span class="n">0.25</span>)))
+
+    <span class="k">def</span> dragon_scales(*tones):
+        <span class="k">return</span> (<span class="s">&quot;leather&quot;</span>, dict(roughness=<span class="n">0.45</span>), s3d.<span class="vb">texture</span>(
+            (<span class="n">30</span>, <span class="n">40</span>), height=<span class="n">0.8</span> * dragon.levels(<span class="n">0</span>, <span class="n">0.5</span>),
+            color=(dragon.levels(<span class="n">0.02</span>, <span class="n">0.5</span>) * (<span class="n">0.7</span> + <span class="n">0.3</span> * sheen), *tones),
+            roughness=(dragon.levels(<span class="n">0</span>, <span class="n">0.3</span>), <span class="n">0.7</span>, <span class="n">0.35</span>)))
+
+    <span class="k">def</span> snake_scales(*tones):
+        <span class="k">return</span> (<span class="s">&quot;leather&quot;</span>, dict(roughness=<span class="n">0.4</span>), s3d.<span class="vb">texture</span>(
+            (<span class="n">30</span>, <span class="n">40</span>), height=<span class="n">0.3</span> * snake,
+            color=(<span class="n">0.15</span> + <span class="n">0.45</span> * snake.levels(<span class="n">0.0</span>, <span class="n">1.0</span>) + <span class="n">0.4</span> * bands, *tones),
+            roughness=(snake, <span class="n">0.6</span>, <span class="n">0.3</span>)))
+
+    <span class="k">return</span> {
+        <span class="s">&quot;gold fish scales&quot;</span>: fish_scales(<span class="s">&quot;#3a2006&quot;</span>, <span class="s">&quot;#a8641a&quot;</span>, <span class="s">&quot;#f0b034&quot;</span>, <span class="s">&quot;#ffe49a&quot;</span>),
+        <span class="s">&quot;koi scales&quot;</span>: fish_scales(<span class="s">&quot;#3a0a06&quot;</span>, <span class="s">&quot;#b8321a&quot;</span>, <span class="s">&quot;#f2683a&quot;</span>, <span class="s">&quot;#ffd2b8&quot;</span>),
+        <span class="s">&quot;blue fish scales&quot;</span>: fish_scales(<span class="s">&quot;#061a3a&quot;</span>, <span class="s">&quot;#1a4fa8&quot;</span>, <span class="s">&quot;#3f8ef0&quot;</span>, <span class="s">&quot;#bfe0ff&quot;</span>),
+        <span class="s">&quot;red dragon scales&quot;</span>: dragon_scales(<span class="s">&quot;#1e0404&quot;</span>, <span class="s">&quot;#7a1010&quot;</span>, <span class="s">&quot;#c8281e&quot;</span>, <span class="s">&quot;#ff7a4a&quot;</span>),
+        <span class="s">&quot;green dragon scales&quot;</span>: dragon_scales(<span class="s">&quot;#061a0c&quot;</span>, <span class="s">&quot;#1f5a2a&quot;</span>, <span class="s">&quot;#3f9a42&quot;</span>, <span class="s">&quot;#b8e87a&quot;</span>),
+        <span class="s">&quot;black dragon scales&quot;</span>: dragon_scales(<span class="s">&quot;#050507&quot;</span>, <span class="s">&quot;#1c1c26&quot;</span>, <span class="s">&quot;#3a3a52&quot;</span>, <span class="s">&quot;#8a7ab8&quot;</span>),
+        <span class="s">&quot;green snake scales&quot;</span>: snake_scales(<span class="s">&quot;#0c1f08&quot;</span>, <span class="s">&quot;#2f6a1c&quot;</span>, <span class="s">&quot;#6fae2e&quot;</span>, <span class="s">&quot;#e8e05a&quot;</span>),
+        <span class="s">&quot;coral snake scales&quot;</span>: snake_scales(<span class="s">&quot;#0a0606&quot;</span>, <span class="s">&quot;#a81c14&quot;</span>, <span class="s">&quot;#f0c02c&quot;</span>, <span class="s">&quot;#fff0b0&quot;</span>),
+        <span class="s">&quot;mermaid scales&quot;</span>: (<span class="s">&quot;leather&quot;</span>, dict(roughness=<span class="n">0.3</span>), s3d.<span class="vb">texture</span>(
+            (<span class="n">30</span>, <span class="n">40</span>), height=<span class="n">0.5</span> * fish,
+            color=(<span class="n">0.5</span> + <span class="n">0.35</span> * shimmer + <span class="n">0.15</span> * fish.levels(<span class="n">0.0</span>, <span class="n">1.0</span>),
+                   <span class="s">&quot;#1a2f6a&quot;</span>, <span class="s">&quot;#1f8a9a&quot;</span>, <span class="s">&quot;#5ad0c2&quot;</span>, <span class="s">&quot;#b07ad8&quot;</span>, <span class="s">&quot;#ff9ad0&quot;</span>),
+            roughness=(fish, <span class="n">0.4</span>, <span class="n">0.15</span>))),
+        <span class="s">&quot;pearl scales&quot;</span>: fish_scales(<span class="s">&quot;#7a7470&quot;</span>, <span class="s">&quot;#c8c0b8&quot;</span>, <span class="s">&quot;#f0ebe4&quot;</span>, <span class="s">&quot;#ffffff&quot;</span>),
+    }
+
+
+<span class="k">def</span> plank(name, k):
+    <span class="k">return</span> s3d.<span class="vb">fillet</span>(s3d.<span class="vb">box</span>(name, <span class="n">50</span>, <span class="n">90</span>, <span class="n">22</span>), <span class="n">2</span>)
+
+
+<span class="k">def</span> trunk(name, k):
+    <span class="k">return</span> s3d.<span class="vb">cylinder</span>(name, <span class="n">56</span>, <span class="n">80</span>)
+
+
+<span class="k">def</span> boulder(name, k):
+    points = []
+    <span class="k">for</span> i <span class="k">in</span> range(<span class="n">40</span>):
+        z = <span class="n">1</span> - <span class="n">2</span> * (i + <span class="n">0.5</span>) / <span class="n">40</span>
+        turn = i * math.pi * (<span class="n">3</span> - math.sqrt(<span class="n">5</span>))
+        r = <span class="n">36</span> + <span class="n">6</span> * math.sin(<span class="n">3.1</span> * i + k) * math.cos(<span class="n">1.7</span> * i + <span class="n">2</span> * k)
+        flat = math.sqrt(<span class="n">1</span> - z * z)
+        points.append((r * flat * math.cos(turn), r * flat * math.sin(turn) * <span class="n">0.85</span>, <span class="n">20</span> * (<span class="n">1</span> + z)))
+    <span class="k">return</span> s3d.<span class="vb">hull</span>(name, points)
+
+
+<span class="k">def</span> crystal(name, k):
+    points = []
+    <span class="k">for</span> i <span class="k">in</span> range(<span class="n">6</span>):
+        a = math.pi / <span class="n">3</span> * i
+        points.append((<span class="n">16</span> * math.cos(a), <span class="n">16</span> * math.sin(a), <span class="n">0</span>))
+        points.append((<span class="n">18</span> * math.cos(a), <span class="n">18</span> * math.sin(a), <span class="n">62</span>))
+    points.append((<span class="n">2</span>, <span class="n">1</span>, <span class="n">92</span>))
+    <span class="k">return</span> s3d.<span class="vb">hull</span>(name, points)
+
+
+<span class="k">def</span> ingot(name, k):
+    <span class="k">return</span> s3d.<span class="vb">hull</span>(name, [(x * w, y * d, z) <span class="k">for</span> z, w, d <span class="k">in</span> ((<span class="n">0</span>, <span class="n">40</span>, <span class="n">24</span>), (<span class="n">26</span>, <span class="n">32</span>, <span class="n">17</span>))
+                           <span class="k">for</span> x <span class="k">in</span> (-<span class="n">1</span>, <span class="n">1</span>) <span class="k">for</span> y <span class="k">in</span> (-<span class="n">1</span>, <span class="n">1</span>)])
+
+
+<span class="k">def</span> gem(name, k):
+    <span class="s">&quot;&quot;&quot;A brilliant cut: a pointed pavilion, a girdle, a crown and its flat table.&quot;&quot;&quot;</span>
+    points = [(<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>)]
+    <span class="k">for</span> i <span class="k">in</span> range(<span class="n">16</span>):
+        a = math.pi / <span class="n">8</span> * i
+        points.append((<span class="n">32</span> * math.cos(a), <span class="n">32</span> * math.sin(a), <span class="n">26</span>))
+        points.append((<span class="n">32</span> * math.cos(a), <span class="n">32</span> * math.sin(a), <span class="n">29</span>))
+    <span class="k">for</span> i <span class="k">in</span> range(<span class="n">8</span>):
+        a = math.pi / <span class="n">4</span> * i + math.pi / <span class="n">8</span>
+        points.append((<span class="n">19</span> * math.cos(a), <span class="n">19</span> * math.sin(a), <span class="n">42</span>))
+    <span class="k">return</span> s3d.<span class="vb">hull</span>(name, points)
+
+
+<span class="c">#: The precious row&#x27;s pieces: an ingot of gold, a marble block, cut gems.</span>
+PRECIOUS_SHAPES = {<span class="s">&quot;gold&quot;</span>: ingot, <span class="s">&quot;marble&quot;</span>: plank}
+
+
+<span class="k">def</span> nature():
+    pitch, label_size = <span class="n">140</span>, <span class="n">11</span>
+    rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal),
+            (precious(), gem), (scales(), trunk)]
+    columns = max(len(looks) <span class="k">for</span> looks, _ <span class="k">in</span> rows)
+    frames = s3d.<span class="vb">grid</span>(columns, len(rows), pitch, -pitch)
+    parts = []
+    <span class="k">for</span> row, (looks, shape) <span class="k">in</span> enumerate(rows):
+        <span class="k">for</span> k, (name, (kind, extra, tex)) <span class="k">in</span> enumerate(looks.items()):
+            frame = frames[row * columns + k]
+            make = PRECIOUS_SHAPES.get(name, shape)
+            tile = s3d.<span class="vb">box</span>(<span class="s">&quot;tile&quot;</span>, pitch - <span class="n">8</span>, pitch - <span class="n">8</span>, <span class="n">2</span>)
+            s3d.<span class="vb">material</span>(tile, <span class="s">&quot;plastic&quot;</span>, color=<span class="s">&quot;#667481&quot;</span>)
+            piece = make(name.replace(<span class="s">&quot; &quot;</span>, <span class="s">&quot;_&quot;</span>), k)
+            s3d.<span class="vb">material</span>(piece, kind, texture=tex, **extra)
+            s3d.<span class="vb">unwrap</span>(piece)
+            label = s3d.<span class="vb">extrude</span>(<span class="s">&quot;label&quot;</span>, s3d.<span class="vb">text</span>(name, label_size), <span class="n">1</span>)
+            s3d.<span class="vb">material</span>(label, <span class="s">&quot;plastic&quot;</span>, color=<span class="s">&quot;#ffffff&quot;</span>)
+            parts.extend([s3d.<span class="vb">at</span>(tile, on=frame), s3d.<span class="vb">at</span>(piece, on=frame, z=<span class="n">2</span>),
+                          s3d.<span class="vb">at</span>(label, on=frame, y=-pitch / <span class="n">2</span> + <span class="n">16</span>, z=<span class="n">2</span>)])
+    <span class="k">return</span> s3d.<span class="vb">assembly</span>(<span class="s">&quot;nature&quot;</span>, parts)</pre><p class=cap>Four woods, four barks, four stones, four crystals, five precious materials and ten scales, each unwrapped and textured at its own scale.</p></div></div><p>Water is a texture that flows. A pond drifts slowly with soft ripples, a river runs along its length with patches of foam, a sea rolls its swell across, and a swamp barely moves under its algae. Each one loops on whole tiles, so the water never jumps.</p><p>Toon looks and coloured families need flat tones, patterns turned the right way and one texture on many colours. <code>steps</code> cuts a pattern into hard-edged bands, <code>turn</code> lays waves across instead of along, and a <code>tint</code> works the texture into each material's own colour.</p><p>New looks come from drawing a pattern differently. <code>emission</code> makes part of a surface give off light: lava glows between dark plates. <code>hatch</code> and <code>halftone</code> turn a shade into ink, the lines of an engraving or the dots of a printed comic. <code>bricks</code> lays a running bond with its joints, each brick a shade of its own.</p><div class="pair example"><div class="stage "><img src="../assets/examples/mat_effects.webp" alt="Lava glowing between cracks, an engraving in hatches, a halftone print and a brick wall." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_effects.glb" aria-label="Lava glowing between cracks, an engraving in hatches, a halftone print and a brick wall.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">import</span> sand3d <span class="k">as</span> s3d
+
+
+<span class="k">def</span> looks():
+    cracks = s3d.<span class="vb">pattern</span>(<span class="s">&quot;plates&quot;</span>, <span class="n">14</span>, seed=<span class="n">3</span>).warp(s3d.<span class="vb">pattern</span>(<span class="s">&quot;perlin&quot;</span>, <span class="n">20</span>), <span class="n">2</span>).steps(<span class="n">0.12</span>)
+    shade = <span class="n">0.5</span> + <span class="n">0.5</span> * s3d.<span class="vb">pattern</span>(<span class="s">&quot;perlin&quot;</span>, <span class="n">22</span>, octaves=<span class="n">2</span>, seed=<span class="n">4</span>)
+    bond = s3d.<span class="vb">pattern</span>(<span class="s">&quot;bricks&quot;</span>, (<span class="n">24</span>, <span class="n">10</span>), density=<span class="n">0.12</span>, seed=<span class="n">5</span>)
+    <span class="k">return</span> {
+        <span class="s">&quot;lava&quot;</span>: (<span class="s">&quot;rock&quot;</span>, s3d.<span class="vb">texture</span>(<span class="n">50</span>, px=<span class="n">512</span>, color=(cracks, <span class="s">&quot;#ffb020&quot;</span>, <span class="s">&quot;#2a2420&quot;</span>),
+                                     emission=(<span class="n">1</span> - cracks, <span class="s">&quot;#ff6a18&quot;</span>, <span class="n">6</span>))),
+        <span class="s">&quot;engraving&quot;</span>: (<span class="s">&quot;plastic&quot;</span>, s3d.<span class="vb">texture</span>(<span class="n">50</span>, px=<span class="n">512</span>, color=(shade.hatch(<span class="n">2.2</span>), <span class="s">&quot;#f2e8d5&quot;</span>, <span class="s">&quot;#2a2420&quot;</span>))),
+        <span class="s">&quot;halftone&quot;</span>: (<span class="s">&quot;plastic&quot;</span>, s3d.<span class="vb">texture</span>(<span class="n">50</span>, px=<span class="n">512</span>, color=(shade.halftone(<span class="n">3.5</span>), <span class="s">&quot;#f2584a&quot;</span>, <span class="s">&quot;#5a1020&quot;</span>))),
+        <span class="s">&quot;bricks&quot;</span>: (<span class="s">&quot;rock&quot;</span>, s3d.<span class="vb">texture</span>(<span class="n">50</span>, px=<span class="n">512</span>, color=(bond, <span class="s">&quot;#d8d0c0&quot;</span>, <span class="s">&quot;#7a3020&quot;</span>, <span class="s">&quot;#b0583a&quot;</span>))),
+    }
+
+
+<span class="k">def</span> effects():
+    parts = []
+    <span class="k">for</span> (name, (kind, tex)), frame <span class="k">in</span> zip(looks().items(), s3d.<span class="vb">grid</span>(<span class="n">2</span>, <span class="n">2</span>, <span class="n">85</span>, -<span class="n">85</span>)):
+        piece = s3d.<span class="vb">box</span>(name, <span class="n">66</span>, <span class="n">66</span>, <span class="n">50</span>) <span class="k">if</span> name == <span class="s">&quot;bricks&quot;</span> <span class="k">else</span> s3d.<span class="vb">sphere</span>(name, <span class="n">66</span>)
+        s3d.<span class="vb">material</span>(piece, kind, texture=tex)
+        s3d.<span class="vb">unwrap</span>(piece)
+        parts.append(s3d.<span class="vb">at</span>(piece, on=frame, z=<span class="n">0</span> <span class="k">if</span> name == <span class="s">&quot;bricks&quot;</span> <span class="k">else</span> <span class="n">33</span>))
+    <span class="k">return</span> s3d.<span class="vb">assembly</span>(<span class="s">&quot;effects&quot;</span>, parts)</pre><p class=cap>Lava glowing between cracks, an engraving in hatches, a halftone print and a brick wall.</p></div></div><div class="pair example"><div class="stage "><img src="../assets/examples/mat_tones.webp" alt="One texture on three stones: layers turned to lie across, in flat bands, each stone in its colour." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_tones.glb" aria-label="One texture on three stones: layers turned to lie across, in flat bands, each stone in its colour.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">import</span> sand3d <span class="k">as</span> s3d
+
+
+<span class="k">def</span> strata():
+    <span class="s">&quot;&quot;&quot;One texture, three stones: flat bands (steps) of layers turned to lie across (turn),
+    worn as factors on each stone&#x27;s own colour (tint).&quot;&quot;&quot;</span>
+    layers = s3d.<span class="vb">pattern</span>(<span class="s">&quot;waves&quot;</span>, <span class="n">9</span>).warp(s3d.<span class="vb">pattern</span>(<span class="s">&quot;perlin&quot;</span>, <span class="n">30</span>, octaves=<span class="n">2</span>), <span class="n">4</span>).turn(<span class="n">90</span>)
+    speckles = s3d.<span class="vb">pattern</span>(<span class="s">&quot;cells&quot;</span>, <span class="n">3</span>, seed=<span class="n">5</span>).shift(<span class="n">1.5</span>, <span class="n">0</span>)
+    tones = <span class="n">0.75</span> * layers.steps(-<span class="n">0.4</span>, <span class="n">0.3</span>) + <span class="n">0.25</span> * speckles.steps(<span class="n">0.7</span>)
+    <span class="k">return</span> s3d.<span class="vb">texture</span>(<span class="n">60</span>, px=<span class="n">256</span>, tint=(tones, <span class="n">0.7</span>, <span class="n">0.9</span>, <span class="n">1.1</span>, <span class="n">1.35</span>))
+
+
+<span class="k">def</span> stones():
+    look = strata()
+    parts = []
+    <span class="k">for</span> colour, frame <span class="k">in</span> zip((<span class="s">&quot;#a5523a&quot;</span>, <span class="s">&quot;#7d7f86&quot;</span>, <span class="s">&quot;#7a5f9a&quot;</span>), s3d.<span class="vb">grid</span>(<span class="n">3</span>, <span class="n">1</span>, <span class="n">90</span>)):
+        stone = s3d.<span class="vb">extrude</span>(<span class="s">&quot;stone&quot;</span>, s3d.<span class="vb">polygon</span>(<span class="n">7</span>, <span class="n">64</span>), <span class="n">70</span>)
+        s3d.<span class="vb">fillet</span>(stone, <span class="n">4</span>)
+        s3d.<span class="vb">material</span>(stone, <span class="s">&quot;rock&quot;</span>, color=colour, texture=look)
+        s3d.<span class="vb">unwrap</span>(stone)
+        parts.append(s3d.<span class="vb">at</span>(stone, on=frame))
+    <span class="k">return</span> s3d.<span class="vb">assembly</span>(<span class="s">&quot;stones&quot;</span>, parts)</pre><p class=cap>One texture on three stones: layers turned to lie across, in flat bands, each stone in its colour.</p></div></div><div class="pair example"><div class="stage "><img src="../assets/examples/mat_water.webp" alt="Pond, river, sea and swamp. The model here stands still: open the GLB in Blender or Godot to see the water flow." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_water.glb" aria-label="Pond, river, sea and swamp. The model here stands still: open the GLB in Blender or Godot to see the water flow.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">import</span> sand3d <span class="k">as</span> s3d
+
+
+<span class="k">def</span> p(kind, size, octaves=<span class="n">1</span>, seed=<span class="n">0</span>):
+    <span class="k">return</span> s3d.<span class="vb">pattern</span>(kind, size, octaves=octaves, seed=seed)
+
+
+<span class="k">def</span> looks():
+    ripples = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">14</span>, <span class="n">3</span>, <span class="n">1</span>)
+    current = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">6</span>, <span class="n">30</span>), <span class="n">3</span>, <span class="n">2</span>)
+    foam = p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">14</span>, <span class="n">20</span>), <span class="n">3</span>, <span class="n">3</span>).levels(<span class="n">0.35</span>, <span class="n">0.7</span>)
+    swell = p(<span class="s">&quot;waves&quot;</span>, <span class="n">20</span>).warp(p(<span class="s">&quot;perlin&quot;</span>, (<span class="n">30</span>, <span class="n">50</span>), <span class="n">3</span>, <span class="n">4</span>), <span class="n">9</span>)
+    chop = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">8</span>, <span class="n">3</span>, <span class="n">5</span>)
+    murk = p(<span class="s">&quot;perlin&quot;</span>, <span class="n">30</span>, <span class="n">3</span>, <span class="n">6</span>)
+    algae = p(<span class="s">&quot;cells&quot;</span>, <span class="n">10</span>, <span class="n">2</span>, <span class="n">7</span>).levels(<span class="n">0.2</span>, <span class="n">0.7</span>) * p(<span class="s">&quot;perlin&quot;</span>, <span class="n">45</span>, <span class="n">2</span>, <span class="n">8</span>).levels(<span class="n">0.0</span>, <span class="n">0.4</span>)
+    <span class="k">return</span> {
+        <span class="s">&quot;pond&quot;</span>: (<span class="s">&quot;water&quot;</span>, dict(transmission=<span class="n">0.5</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">60</span>, height=<span class="n">0.4</span> * ripples,
+            color=(<span class="n">0.5</span> + <span class="n">0.5</span> * ripples, <span class="s">&quot;#1d4f5c&quot;</span>, <span class="s">&quot;#3f8a8f&quot;</span>, <span class="s">&quot;#8fc9c2&quot;</span>),
+            roughness=(ripples.levels(-<span class="n">1</span>, <span class="n">1</span>), <span class="n">0.02</span>, <span class="n">0.1</span>), flow=(<span class="n">2</span>, <span class="n">4</span>))),
+        <span class="s">&quot;river&quot;</span>: (<span class="s">&quot;water&quot;</span>, dict(transmission=<span class="n">0.4</span>), s3d.<span class="vb">texture</span>(
+            (<span class="n">40</span>, <span class="n">120</span>), height=<span class="n">0.4</span> * current + <span class="n">0.2</span> * foam,
+            color=(<span class="n">0.35</span> + <span class="n">0.25</span> * current + <span class="n">0.6</span> * foam, <span class="s">&quot;#245a63&quot;</span>, <span class="s">&quot;#4f9a9a&quot;</span>, <span class="s">&quot;#eef6f4&quot;</span>),
+            roughness=(foam, <span class="n">0.04</span>, <span class="n">0.5</span>), flow=<span class="n">30</span>)),
+        <span class="s">&quot;sea&quot;</span>: (<span class="s">&quot;water&quot;</span>, dict(transmission=<span class="n">0.6</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">80</span>, height=<span class="n">0.6</span> * swell + <span class="n">0.1</span> * chop,
+            color=(<span class="n">0.5</span> + <span class="n">0.4</span> * swell + <span class="n">0.1</span> * chop, <span class="s">&quot;#0d3b66&quot;</span>, <span class="s">&quot;#1f6f8b&quot;</span>, <span class="s">&quot;#7fc8c8&quot;</span>),
+            roughness=(chop.levels(-<span class="n">1</span>, <span class="n">1</span>), <span class="n">0.03</span>, <span class="n">0.15</span>), flow=(<span class="n">16</span>, <span class="n">0</span>))),
+        <span class="s">&quot;swamp&quot;</span>: (<span class="s">&quot;water&quot;</span>, dict(transmission=<span class="n">0.15</span>, roughness=<span class="n">0.3</span>), s3d.<span class="vb">texture</span>(
+            <span class="n">60</span>, height=<span class="n">0.08</span> * murk + <span class="n">0.2</span> * algae,
+            color=(<span class="n">0.3</span> + <span class="n">0.2</span> * murk + <span class="n">0.6</span> * algae, <span class="s">&quot;#1f2a14&quot;</span>, <span class="s">&quot;#34401f&quot;</span>, <span class="s">&quot;#5d7a2a&quot;</span>, <span class="s">&quot;#86a63a&quot;</span>),
+            roughness=(algae, <span class="n">0.1</span>, <span class="n">0.8</span>), flow=(<span class="n">1.5</span>, <span class="n">1</span>))),
+    }
+
+
+<span class="k">def</span> water():
+    pitch, label_size = <span class="n">150</span>, <span class="n">12</span>
+    parts = []
+    <span class="k">for</span> (name, (kind, extra, tex)), frame <span class="k">in</span> zip(looks().items(), s3d.<span class="vb">grid</span>(<span class="n">2</span>, <span class="n">2</span>, pitch, -pitch)):
+        basin = s3d.<span class="vb">box</span>(<span class="s">&quot;basin&quot;</span>, pitch - <span class="n">8</span>, pitch - <span class="n">8</span>, <span class="n">6</span>)
+        s3d.<span class="vb">material</span>(basin, <span class="s">&quot;rock&quot;</span>, color=<span class="s">&quot;#6f6a60&quot;</span>)
+        surface = s3d.<span class="vb">box</span>(name, pitch - <span class="n">30</span>, pitch - <span class="n">44</span>, <span class="n">2</span>)
+        s3d.<span class="vb">material</span>(surface, kind, texture=tex, **extra)
+        s3d.<span class="vb">unwrap</span>(surface)
+        label = s3d.<span class="vb">extrude</span>(<span class="s">&quot;label&quot;</span>, s3d.<span class="vb">text</span>(name, label_size), <span class="n">1</span>)
+        s3d.<span class="vb">material</span>(label, <span class="s">&quot;plastic&quot;</span>, color=<span class="s">&quot;#ffffff&quot;</span>)
+        parts.extend([s3d.<span class="vb">at</span>(basin, on=frame), s3d.<span class="vb">at</span>(surface, on=frame, y=<span class="n">8</span>, z=<span class="n">6</span>),
+                      s3d.<span class="vb">at</span>(label, on=frame, y=-pitch / <span class="n">2</span> + <span class="n">14</span>, z=<span class="n">6</span>)])
+    <span class="k">return</span> s3d.<span class="vb">assembly</span>(<span class="s">&quot;water&quot;</span>, parts)</pre><p class=cap>Pond, river, sea and swamp. The model here stands still: open the GLB in Blender or Godot to see the water flow.</p></div></div><article class="verb" id="decal"><h3>decal</h3><div class="sigline"><code>decal(name, image, w, h=None, roughness=0.5)</code></div><div class="what"><p>An image file (PNG or JPEG) on a flat sheet w across, where its alpha lets it show: a sticker, a label, a print.</p></div><dl class="params"><dt><code>name</code></dt><dd>The decal's name.</dd><dt><code>image</code></dt><dd>The image file. Its alpha is kept, so round corners and bare ink show the surface under them.</dd><dt><code>w</code></dt><dd>Its width in program units.</dd><dt><code>h</code></dt><dd>Its height; by default the image's own proportions.</dd><dt><code>roughness</code></dt><dd>0 to 1.</dd></dl><h4>Example</h4><div class="pair"><div class="stage "><img src="../assets/examples/mat_decal.webp" alt="A label 80 mm across on the lid of a parcel." loading="lazy"><button type="button" class="activate" data-glb="../assets/examples/mat_decal.glb" aria-label="A label 80 mm across on the lid of a parcel.: turn in 3D"><span class="hint">Turn in 3D</span></button><span class="msg" role="status"></span></div><div class="codecol"><pre class="code"><span class="k">from</span> pathlib <span class="k">import</span> Path
 
 <span class="k">import</span> sand3d <span class="k">as</span> s3d
 

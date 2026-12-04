@@ -23,6 +23,7 @@ from .textures import Pattern, Texture, decal, pattern, texture
 from .implicit import field, noise, waves
 from .filling import fill
 from .tufts import tufts
+from .cover import cover
 from .parts import gear, knurl, thread
 from .frames import Frame, Frames, along, at, bbox, grid, local, ring, phyllotaxis, branches, vary, scatter, snap, transform
 from .materials import material, resolve as _resolve
@@ -48,7 +49,7 @@ __all__ = [
     # frames, placement
     "Frame", "Frames", "bbox", "local", "at", "transform", "grid", "ring", "along", "phyllotaxis", "branches", "vary", "scatter", "snap",
     # parts
-    "gear", "knurl", "thread", "tufts",
+    "gear", "knurl", "thread", "tufts", "cover",
     # materials, lights
     "material", "pattern", "texture", "decal", "smooth", "unwrap", "light",
     # articulation

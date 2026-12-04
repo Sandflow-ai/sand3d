@@ -181,6 +181,19 @@ limits: Place first, then lay. Rays follow the piece's own Z; when a ray misses 
 
 For terrain placement, `lay(at(leaf, on=site), ground)` follows the surface under a sampled site. Common translation and rotation of piece and carrier do not change the result in the piece's frame. Use step=0 unless curvature requires subdivision; step=3, for example, adds sampling at a 3-unit maximum edge length.
 
+::: fiche cover
+sig: cover(name, ob, thickness, direction="+Z", angle=50, seed=0)
+what: A layer lying on the faces of a part that look one way: snow on a rock's top, moss on a stone's north side, sand in a hollow. A new closed part, lying where the part lies.
+param name: The layer's name.
+param ob: The solid it lies on.
+param thickness: Its thickness, a length. It swells and thins along the layer (0.7 to 1.3 of it), and thins to a lip where the layer stops.
+param direction: The way the covered faces look, in the part's own frame: "+Z", "-Y" or a vector.
+param angle: How far from `direction`, in degrees (0 to 90), a face may look and still be covered.
+param seed: The same seed, the same swells.
+toy: edits_cover | Snow on a boulder's top, moss on another's side.
+limits: The layer follows the part's faces as they are, refined so no edge is longer than three thicknesses: a coarse part gets a layer with straight edges along its facets. Give it its own material. It lies where the part lies when it is made: move the two together, in a group.
+:::
+
 ::: fiche smooth
 sig: smooth(ob, angle=55)
 what: Set shading independently of the program's facets setting. Edges where faces turn by more than angle remain sharp; the choice persists through edits, copies and export.

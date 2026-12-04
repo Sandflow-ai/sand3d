@@ -159,31 +159,77 @@ see: `texture`, `material`
 ::: fiche pattern
 sig: pattern(kind, size, octaves=1, seed=0, density=None, spread=180)
 what: A tileable pattern over a surface, in program units, that adds, multiplies and mixes like a number.
-param kind: perlin, ridged, turbulence and cells (noises in -1..1); creases (a crumpled sheet, in -1..1); strands (fibres, 1 on them, 0 between); bubbles (domes in staggered rows, 0 to 1); waves (a cosine along U).
+param kind: perlin, ridged, turbulence and cells (noises in -1..1); creases (a crumpled sheet, in -1..1); strands (fibres, 1 on them, 0 between); bubbles (domes in staggered rows, 0 to 1); waves (a cosine along U); plates (cells split by straight cracks, 0 on a crack, 1 a quarter of a cell inside); scales (round scales in staggered, overlapping rows, 0 on a rim, 1 at the heart; size is across and row); bricks (a running bond: 0 in the joints, a shade of its own, 0.6 to 1, on each brick; size is (length, height)); dots (round dots of every size, small, middling and large, scattered about size apart; 1 on a dot).
 param size: How far its features are apart, or a pair along U and V: brushed metal is perlin of size (40, 0.25).
 param octaves: 1 to 10; each one adds a copy half the size and half the strength.
 param seed: The same seed, the same pattern.
-param density: strands: how many in a square of their length (3); bubbles: the share of the pitch a bubble takes (0.85).
+param density: strands: how many in a square of their length (3); bubbles: the share of the pitch a bubble takes (0.85); bricks: the joint's width as a share of the brick's height (0.08); dots: a middling dot's radius as a share of size (0.2).
 param spread: strands: the angle in degrees they lie within, about U.
-limits: Patterns combine with `+ - * /`, numbers and other patterns, and `abs`, `.min`, `.max`, `.clip(low, high)`, `.levels(low, high)` (0 below low, 1 above high, smooth between) and `.warp(other, amount)`. A pattern is also a noise for `displace(noise=)`.
+limits: Patterns combine with `+ - * /`, numbers and other patterns, and `abs`, `.min`, `.max`, `.clip(low, high)`, `.levels(low, high)` (0 below low, 1 above high, smooth between), `.steps(a, b, …)` (flat tones with hard edges at those values: 0, then an even step at each, 1 above the last; the toon look's bands), `.warp(other, amount)`, `.shift(du, dv)` (moved, in lengths), `.scale(k)` (k times larger, or a pair along U and V) and `.turn(angle)` (a quarter turn at a time, so it still tiles: what ran along U runs along V). Drawn as ink: `.hatch(spacing, cross=True)` (lines `spacing` apart, thicker where the pattern is higher, crossed where it passes 0.5, as an engraving or a comic shades) and `.halftone(spacing)` (printed dots in staggered rows, each as large as the pattern is high). A pattern is also a noise for `displace(noise=)`.
 see: `texture`, `displace`
 :::
 
 ::: fiche texture
-sig: texture(tile, height=None, color=None, roughness=None, px=512)
+sig: texture(tile, height=None, color=None, roughness=None, px=512, flow=None, tint=None, emission=None)
 what: What patterns do to a surface over one tile: relief, colour and roughness, baked into maps.
 param tile: The tile's side in program units, or a pair along U and V. Patterns repeat within it without a seam.
 param height: A pattern of heights in program units. It turns the light as relief does and moves no point.
 param color: (pattern, "#low", ..., "#high"): the colours of the pattern's values 0 to 1, evenly spaced.
 param roughness: (pattern, low, high): the roughness at the pattern's values 0 and 1.
 param px: The side of the maps in pixels, 16 to 4096.
-limits: Worn with `material(ob, kind, texture=...)` on parts `unwrap` has been called on. The material's colour is replaced by the texture's colour when it has one.
+param flow: Sets the texture moving: (along U, along V) in program units a second, or one number along V.
+param tint: (pattern, low, ..., high), in place of `color`: factors on the material's own colour at the pattern's values 0 to 1, evenly spaced. 1 keeps the colour, under 1 darkens it, over 1 lightens it; one texture dresses a red stone and a grey one, each in its colour.
+param emission: (pattern, "#colour") or (pattern, "#colour", strength): light the surface gives off, the colour where the pattern is 1, none at 0; strength (1) above 1 for glare. Lava between cracks, runes, glowing veins. The GLB carries an emissive map, with KHR_materials_emissive_strength above 1.
+limits: Worn with `material(ob, kind, texture=...)` on parts `unwrap` has been called on. The material's colour is replaced by the texture's colour when it has one, and worked into it by a tint; a tint needs a plain colour, not a colour function. A flowing texture slides a whole number of tiles a loop, so it loops without a seam; every flow in a GLB shares the longest loop, one animation named "flow", and each speed is rounded to close it. The GLB animates the textures' offsets with KHR_animation_pointer, which Blender and Godot play; viewers without it show the texture still. A texture's colour can be worked on, each giving a new texture: `.layer(pattern, low, high)` (the colour times low where the pattern is 0, high where it is 1, layers piling up), `.bevel(depth, amount=0.25)` (relief painted in as light from above shows it: a light edge along the top of each shape of the colour's pattern, a dark one along its bottom, V up), `.vary(size, amount=0.12)` (tone changing slowly over the surface, so the repeat is not seen) and `.grain(size, amount=0.06)` (a fine speckle). `.dab(pattern, "#colour")` lays a colour of its own over the texture where the pattern is 1: flowers on a crown, whatever the crown's colour. `.hue(degrees, saturation=0, value=0)` turns its colours (its own, its dabs', its glow's; a tint's factors keep to the material's colour), and `.variants(n, seed=0, size=0.12, hue=6, tone=0.06)` gives n versions of it, the first itself: each reads its patterns elsewhere, a little larger or smaller, its colours a little turned; wear one on each copy of an object and no two neighbours look alike. On a texture with no colour they work the material's own, as a tint. What a flat or toon light no longer shows of a surface, they paint back into its colour.
 toy: mat_textures | Six balls, six textures: moulded grain, pebbled leather, bubble wrap, brushed aluminium, marble veins and kraft fibres.
 see: `pattern`, `material`, `unwrap`
 :::
 
 ::: example mat_textures
 note: Click the model to turn it: the relief is in the normal maps, the spheres stay smooth.
+:::
+
+Natural materials come from the same patterns. Wood is waves bent by a stretched noise, with
+fine fibres along the grain: wider and wilder rings for oak and walnut, fine and pale for birch.
+Bark follows the trunk, V up the wall: ridged furrows for oak, `plates` split by cracks for pine,
+short dark lenticels across a white skin for birch, a smooth mottled grey for beech. Stone is
+cells for its joints, ridged noise for its cracks and a broad noise for its stains; granite is
+fine speckles, sandstone stretched layers, and a mossy rock blends its moss in by a noise. Crystal
+is creases for its facets, over a tinted glass, with frost, veils or flaws in its roughness.
+Precious things too: gold is a metal brushed along one way, dented by cells and tarnished in its
+hollows; marble is ridged veins bent by a noise across a white stone; ruby, sapphire and a cut
+emerald are creases over a dense glass, with silk or a jardin of flaws inside. Scales come in
+every colour: `scales` overlap in staggered rows for fish, koi, a mermaid's tail (its colour
+shifting by a noise) or pearl; small ones under bands of markings for snakes; `plates` with deep
+cracks for a dragon's hide.
+
+::: example mat_nature
+note: Four woods, four barks, four stones, four crystals, five precious materials and ten scales, each unwrapped and textured at its own scale.
+:::
+
+Water is a texture that flows. A pond drifts slowly with soft ripples, a river runs along its
+length with patches of foam, a sea rolls its swell across, and a swamp barely moves under its
+algae. Each one loops on whole tiles, so the water never jumps.
+
+Toon looks and coloured families need flat tones, patterns turned the right way and one texture
+on many colours. `steps` cuts a pattern into hard-edged bands, `turn` lays waves across instead
+of along, and a `tint` works the texture into each material's own colour.
+
+New looks come from drawing a pattern differently. `emission` makes part of a surface give off
+light: lava glows between dark plates. `hatch` and `halftone` turn a shade into ink, the lines of
+an engraving or the dots of a printed comic. `bricks` lays a running bond with its joints, each
+brick a shade of its own.
+
+::: example mat_effects
+note: Lava glowing between cracks, an engraving in hatches, a halftone print and a brick wall.
+:::
+
+::: example mat_tones
+note: One texture on three stones: layers turned to lie across, in flat bands, each stone in its colour.
+:::
+
+::: example mat_water
+note: Pond, river, sea and swamp. The model here stands still: open the GLB in Blender or Godot to see the water flow.
 :::
 
 ::: fiche decal
