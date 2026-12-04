@@ -745,6 +745,32 @@ def surface_details():
     return support,patch,petal
 
 
+@case("pattern", "texture", "material", "unwrap")
+def textured():
+    folds, fibres = s3d.pattern("creases", 9, octaves=2), s3d.pattern("strands", (4, 0.3), density=2)
+    skin = s3d.texture(tile=24, px=64, color=(0.5 + 0.4 * folds - 0.2 * fibres, "#503820", "#c0a080"),
+                       roughness=(abs(folds), 0.4, 0.9))
+    ob = s3d.unwrap(s3d.material(s3d.box("textured", 30, 20, 10), "plastic", texture=skin))
+    import hashlib
+    from sand3d import textures
+    return ob, *(hashlib.sha1(m.tobytes()).hexdigest()[:16] for m in textures.maps(skin.spec).values())
+
+
+@case("unwrap")
+def unwrapped():
+    lid = s3d.fillet(s3d.extrude("lid", s3d.rect(60, 40, r=8), 10), 3, edges="top")
+    ball = s3d.at(s3d.sphere("ball", 16), x=60)
+    return s3d.unwrap(s3d.group("unwrapped", lid, ball, s3d.at(s3d.cone("cone", 20, 12, d2=8), x=-60)))
+
+
+@case("unwrapped_build")
+def unwrapped_by_build():
+    gourd = s3d.wire("gourd", [(0, 0, 0), (0, 0, 90)], d=[(0, 0), (0.1, 40), (0.4, 60), (0.7, 38), (1, 0)])
+    s3d.displace(gourd, 2, 9, seed=4, step=5)
+    can = s3d.at(s3d.cylinder("can", 30, 40), x=70)
+    return s3d.unwrap(s3d.group("unwrapped_build", gourd, can), by="build")
+
+
 @case("waves")
 def wave_surfaces():
     ob = s3d.box("waves", 12, 10, 1)

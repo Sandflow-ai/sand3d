@@ -128,6 +128,9 @@ def _export(root, path, colors):
     if suffix not in (".glb", ".ifc", ".obj", ".stl", ".urdf", ".usda"):
         raise ValueError(f"export: {suffix or 'a path with no extension'} is not a format sand3d writes: "
                          f"name the file .glb, .ifc, .obj, .stl, .urdf or .usda")
+    if suffix in (".ifc", ".obj", ".urdf", ".usda"):
+        from .textures import left_out
+        left_out(root, path)
     if suffix in (".obj", ".stl"):
         lights.left_out(lights.lights([root, *root.children_recursive]), path, "an OBJ or an STL holds meshes only")
         (meshfile.write_obj if suffix == ".obj" else meshfile.write_stl)(root, path)
