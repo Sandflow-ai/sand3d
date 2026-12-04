@@ -1,7 +1,7 @@
 """Procedural textures: patterns that tile, put together, baked into a material's maps.
 
 A `pattern` is a function of the surface, in program units: noise, fibres, creases, bubbles,
-waves. Patterns add, multiply and mix like numbers. A `texture` is what they do to a surface
+stripes. Patterns add, multiply and mix like numbers. A `texture` is what they do to a surface
 over one tile: a height, a colour, a roughness. `material(texture=)` wears it; at the scale
 `unwrap` gave the part, so a tile of 60 mm covers 60 mm of the part, in whatever part.
 
@@ -18,7 +18,7 @@ from . import _core
 from .implicit import _mix
 
 #: The patterns, and the range of their values.
-KINDS = ("perlin", "ridged", "turbulence", "cells", "creases", "strands", "bubbles", "waves")
+KINDS = ("perlin", "ridged", "turbulence", "cells", "creases", "strands", "bubbles", "stripes")
 
 
 class Pattern:
@@ -110,7 +110,7 @@ def _pair(verb, name, value):
 
 
 def pattern(kind, size, octaves=1, seed=0, density=None, spread=180):
-    """A tileable pattern: perlin ridged turbulence cells creases strands bubbles waves.
+    """A tileable pattern: perlin ridged turbulence cells creases strands bubbles stripes.
 
     `size` is how far its features are apart, in program units; a pair sets it along U and
     along V (a brushed metal is perlin of size (60, 0.2)). `octaves` adds as many finer copies,
@@ -122,7 +122,8 @@ def pattern(kind, size, octaves=1, seed=0, density=None, spread=180):
       how many in a square of their length (3), `spread` the angle they lie within, about U;
     - "bubbles": domes in staggered rows, 0 between them, 1 on top; `density` is the share of
       the pitch a bubble takes (0.85);
-    - "waves": a cosine along U, in -1..1."""
+    - "stripes": soft stripes across U, a cosine of U, in -1..1 (`waves` is another thing: a height
+      field with a direction, crests and sources, for `displace`)."""
     if kind not in KINDS:
         raise ValueError(f"pattern: {kind!r} is none of {KINDS}")
     pair = _pair("pattern", "size", size)
@@ -304,7 +305,7 @@ def evaluate(spec, u, v, period):
             value = _bubbles(u, v, small, period, density)
         else:
             x, y, n, _ = _grid(u, v, small, period)
-            if kind == "waves":
+            if kind == "stripes":
                 value = np.cos(2 * np.pi * x) + 0.0 * y
             elif kind == "cells":
                 value = _cells(x, y, n, s)

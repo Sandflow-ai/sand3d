@@ -21,7 +21,7 @@ def gltf(root, colors="material"):
 
 
 ALL = [("perlin", 4), ("ridged", 6), ("turbulence", (5, 2)), ("cells", 5), ("creases", 12), ("strands", (6, 0.5)),
-       ("bubbles", 10), ("waves", 7.5)]
+       ("bubbles", 10), ("stripes", 7.5)]
 
 
 class Patterns(unittest.TestCase):
@@ -48,7 +48,7 @@ class Patterns(unittest.TestCase):
         for got, want in ((2 * p + q / 4 - 1, 2 * a + b / 4 - 1), (1 - p, 1 - a), (-p, -a), (abs(p), abs(a)),
                           (p.max(q), np.maximum(a, b)), (p.min(0), np.minimum(a, 0)), (p.clip(0, 0.1), np.clip(a, 0, 0.1))):
             self.assertLess(np.abs(got(x, y) - want).max(), 1e-12)
-        self.assertEqual(set(np.unique(s3d.pattern("waves", 2).levels(-2, -1.5)(x, y))), {1.0})
+        self.assertEqual(set(np.unique(s3d.pattern("stripes", 2).levels(-2, -1.5)(x, y))), {1.0})
 
     def test_a_pattern_displaces(self):
         s3d.empty_scene()
@@ -72,9 +72,9 @@ class Textures(unittest.TestCase):
         s3d.empty_scene()
 
     def test_maps(self):
-        waves = s3d.pattern("waves", 10)
-        maps = textures.maps(s3d.texture(tile=20, px=64, height=0.5 * waves, color=(0.5 + 0.5 * waves, "#000000", "#ffffff"),
-                                         roughness=(0.5 + 0.5 * waves, 0.2, 0.6)).spec)
+        stripes = s3d.pattern("stripes", 10)
+        maps = textures.maps(s3d.texture(tile=20, px=64, height=0.5 * stripes, color=(0.5 + 0.5 * stripes, "#000000", "#ffffff"),
+                                         roughness=(0.5 + 0.5 * stripes, 0.2, 0.6)).spec)
         self.assertAlmostEqual(maps["color"].max(), 254, delta=2)
         self.assertEqual(maps["roughness"][..., 1].min(), 51)
         n = maps["normal"] / 127.5 - 1
@@ -126,7 +126,7 @@ class Textures(unittest.TestCase):
                 self.assertIn("baseColorTexture", mat["pbrMetallicRoughness"], (colour, colors))
 
     def test_the_mean_colour_reads_the_whole_map(self):
-        fine = s3d.texture(tile=16, color=(s3d.pattern("waves", 1), "#000000", "#ffffff"))   # a 1 mm wave
+        fine = s3d.texture(tile=16, color=(s3d.pattern("stripes", 1), "#000000", "#ffffff"))   # a 1 mm wave
         grey = int(textures.mean_color(fine.spec)[1:3], 16)
         self.assertLess(abs(grey - 255 / math.pi), 2)        # its values below 0 count as 0: the mean is 1/π
 
@@ -146,7 +146,7 @@ class Textures(unittest.TestCase):
 
     def test_without_uvs_the_part_is_plain(self):
         ob = s3d.material(s3d.box("a", 50, 50, 50), "plastic",
-                          texture=s3d.texture(tile=25, px=32, color=(s3d.pattern("waves", 5), "#000000", "#ffffff")))
+                          texture=s3d.texture(tile=25, px=32, color=(s3d.pattern("stripes", 5), "#000000", "#ffffff")))
         self.assertNotIn("images", gltf(ob))
 
 

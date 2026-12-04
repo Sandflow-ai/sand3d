@@ -159,7 +159,7 @@ see: `texture`, `material`
 ::: fiche pattern
 sig: pattern(kind, size, octaves=1, seed=0, density=None, spread=180)
 what: A tileable pattern over a surface, in program units, that adds, multiplies and mixes like a number.
-param kind: perlin, ridged, turbulence and cells (noises in -1..1); creases (a crumpled sheet, in -1..1); strands (fibres, 1 on them, 0 between); bubbles (domes in staggered rows, 0 to 1); waves (a cosine along U).
+param kind: perlin, ridged, turbulence and cells (noises in -1..1); creases (a crumpled sheet, in -1..1); strands (fibres, 1 on them, 0 between); bubbles (domes in staggered rows, 0 to 1); stripes (soft stripes across U, a cosine of U).
 param size: How far its features are apart, or a pair along U and V: brushed metal is perlin of size (40, 0.25).
 param octaves: 1 to 10; each one adds a copy half the size and half the strength.
 param seed: The same seed, the same pattern.
