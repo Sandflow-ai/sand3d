@@ -107,13 +107,16 @@ def _along(lab, corners, first, size):
     s, e = lab[NAMES[0]], lab[NAMES[-1]]
     s = s.copy()
     last = float(np.nanmax(s[corners]))
-    ext = float(np.nanmax(e[np.isfinite(e)])) if np.isfinite(e).any() else last
-    if ext - last > 1e-6 * max(ext, 1e-12):
+    # closed: the last ring's extent is the whole loop, longer than the path to it (open, it is that path)
+    ring = np.isfinite(e) & (np.abs(s - last) <= 1e-9 * max(last, 1e-12))
+    ext = float(np.median(e[ring])) if ring.any() else last
+    closed = ext - last > 1e-6 * max(ext, 1e-12)
+    if closed:
         share = (ext - e) / (ext - last)                     # 0 at the last ring, 1 back at the start
         blended = (share > 1e-6) & (share < 1 - 1e-6) & (np.abs(s - last * (1 - share)) <= 1e-4 * ext)
         s[blended] = last + share[blended] * (ext - last)
     along = s[corners]
-    if ext - last > 1e-6 * max(ext, 1e-12):
+    if closed:
         span = np.maximum.reduceat(along, first) - np.minimum.reduceat(along, first)
         closing = np.repeat(span > last / 2, size)
         along[closing & (along < last / 2)] += ext
@@ -144,6 +147,12 @@ def _pieces(ob, faces, lab):
     loops, corners, first, size = _faces(mesh, faces)
     _, along = _along(lab, corners, first, size)
     t = np.arctan2(lab[NAMES[2]], lab[NAMES[1]])[corners]
+    radius = np.hypot(lab[NAMES[1]], lab[NAMES[2]])
+    rim = np.isfinite(radius) & (radius > 1e-3 * np.nanmax(radius))
+    pole = ~rim[corners]                                     # on the axis, a corner has no angle: its face's
+    if pole.any():
+        sums = lambda f: np.add.reduceat(np.where(pole, 0.0, f(t)), first)
+        t = np.where(pole, np.repeat(np.arctan2(sums(np.sin), sums(np.cos)), size), t)
     wide = np.repeat(np.maximum.reduceat(t, first) - np.minimum.reduceat(t, first) > math.pi, size)
     t = np.where(wide & (t < 0), t + 2 * math.pi, t)
     following = np.arange(len(loops)) + 1
@@ -159,8 +168,6 @@ def _pieces(ob, faces, lab):
     c_t = centre_t[owner] + 2 * math.pi * np.round((p_t - centre_t[owner]) / (2 * math.pi))
     side = (q_t - p_t) * (centre_s[owner] - p_s) - (q_s - p_s) * (c_t - p_t)
     reach = np.hypot(q_t - p_t, q_s - p_s) * np.hypot(c_t - p_t, centre_s[owner] - p_s)
-    radius = np.hypot(lab[NAMES[1]], lab[NAMES[2]])
-    rim = np.isfinite(radius) & (radius > 1e-3 * np.nanmax(radius))
     clear = (np.abs(side) > 1e-6 * reach) & rim[corners] & rim[corners[following]]   # no pole: its angle is any
     edge = np.empty(len(mesh.loops), np.int64)
     mesh.loops.foreach_get("edge_index", edge)
