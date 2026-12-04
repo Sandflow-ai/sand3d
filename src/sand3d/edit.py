@@ -3,6 +3,8 @@
 Booleans are Blender's EXACT solver, one evaluation for any number of tools, run
 on temporary copies in the target's own mesh space — the result never depends on
 the depsgraph's state, the active object or the selection. Tools are consumed.
+A union of closed solids (`join`) goes to the MANIFOLD solver where Blender has it:
+EXACT takes seconds a tool when the solids share planes.
 
 Names after a boolean: the edges where the operands meet are `cut`, plus the
 name each tool was given (`hole`, `pocket`, `boss`…), plus `<target>.cut`, plus
@@ -39,6 +41,8 @@ from .profile import Path, Placed, Profile, poly
 from .solids import _cap, _drawing, extrude, revolve
 
 OPERAND = "s3d~operand"
+#: Whether this Blender has the MANIFOLD boolean solver (4.5 and later).
+_MANIFOLD = "MANIFOLD" in bpy.types.BooleanModifier.bl_rna.properties["solver"].enum_items
 #: Custom property marking an object `merge` made: its shells may overlap.
 MERGED = "s3d~merged"
 FLAT = math.cos(math.radians(0.5))
@@ -65,8 +69,70 @@ def _tool_mesh(tool, rel, strip):
     return me
 
 
-def _evaluate(base_mesh, tool_meshes, operation, self_intersect=False):
-    """Run one EXACT boolean on temporary objects; the evaluated mesh."""
+def _closed(me):
+    """Whether every edge of the mesh lies between exactly two faces: what the MANIFOLD
+    solver asks of an operand."""
+    if not len(me.polygons):
+        return False
+    edges = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("edge_index", edges)
+    return bool((np.bincount(edges, minlength=len(me.edges)) == 2).all())
+
+
+def _edge_names(me):
+    """An operand's edges as pairs of points, and its edge names: {attribute: which edges}."""
+    co = np.empty(3 * len(me.vertices))
+    me.vertices.foreach_get("co", co)
+    ends = np.empty(2 * len(me.edges), np.int32)
+    me.edges.foreach_get("vertices", ends)
+    names = {}
+    for att in me.attributes:
+        if att.domain == "EDGE" and att.data_type == "BOOLEAN" and att.name.startswith(_core.EDGE_TAG):
+            held = np.zeros(len(me.edges), bool)
+            att.data.foreach_get("value", held)
+            if held.any():
+                names[att.name] = held
+    return co.reshape(-1, 3)[ends.reshape(-1, 2)], names
+
+
+def _names_back(bm, sources, layer):
+    """Give the edges of a MANIFOLD result the names of the operand edges they lie on.
+
+    Blender 4.5's MANIFOLD solver hands the faces' attributes on and drops part of the
+    edges' (5.x keeps them). An edge all of whose faces come from one operand is a piece of
+    one of that operand's edges: it takes that edge's names. `sources`: {operand: what
+    `_edge_names` gave}, read before the solver used the meshes up."""
+    reach = _core.mm(WELD) * 10
+    pieces = {}
+    for e in bm.edges:
+        owners = {f[layer] for f in e.link_faces}
+        if len(owners) == 1:
+            pieces.setdefault(owners.pop(), []).append(e)
+    for owner in sorted(pieces):
+        segments, names = sources.get(owner, (None, {}))
+        if not names:
+            continue
+        named = np.flatnonzero(np.logical_or.reduce(list(names.values())))
+        a, d = segments[named, 0], segments[named, 1] - segments[named, 0]
+        length = np.maximum((d * d).sum(1), 1e-30)
+        layers = {key: bm.edges.layers.bool.get(key) or bm.edges.layers.bool.new(key) for key in sorted(names)}
+        edges = pieces[owner]
+        step = max(1, 2_000_000 // len(named))          # result edges a pass: the memory stays bounded
+        for start in range(0, len(edges), step):
+            part = edges[start:start + step]
+            ends = np.array([[v.co[:] for v in e.verts] for e in part])            # (n, 2, 3)
+            away = ends[:, :, None, :] - a[None, None]                             # (n, 2, m, 3)
+            along = np.clip((away * d[None, None]).sum(-1) / length, 0, 1)
+            gap = np.linalg.norm(away - along[..., None] * d[None, None], axis=-1).max(1)   # (n, m): its far end
+            nearest = gap.argmin(1)
+            for e, j, far in zip(part, nearest, gap[np.arange(len(part)), nearest]):
+                if far <= reach:
+                    for key, lay in layers.items():
+                        e[lay] = bool(names[key][named[j]])
+
+
+def _evaluate(base_mesh, tool_meshes, operation, self_intersect=False, solver="EXACT"):
+    """Run one boolean on temporary objects; the evaluated mesh."""
     coll = bpy.data.collections.new("_s3d_tools")
     base = bpy.data.objects.new("_s3d_base", base_mesh)
     tools = []
@@ -75,7 +141,7 @@ def _evaluate(base_mesh, tool_meshes, operation, self_intersect=False):
         coll.objects.link(t)
         tools.append(t)
     mod = base.modifiers.new("boolean", "BOOLEAN")
-    mod.operation, mod.solver = operation, "EXACT"
+    mod.operation, mod.solver = operation, solver
     mod.use_self = self_intersect
     if len(tools) == 1:
         mod.operand_type, mod.object = "OBJECT", tools[0]
@@ -88,9 +154,9 @@ def _evaluate(base_mesh, tool_meshes, operation, self_intersect=False):
     return result
 
 
-def _solve(base_mesh, tool_meshes, operation, self_intersect):
-    """The EXACT result as a bmesh, in a fixed order, its cracks welded."""
-    result = _evaluate(base_mesh, tool_meshes, operation, self_intersect)
+def _solve(base_mesh, tool_meshes, operation, self_intersect, solver="EXACT"):
+    """The solver's result as a bmesh, in a fixed order, its cracks welded."""
+    result = _evaluate(base_mesh, tool_meshes, operation, self_intersect, solver)
     bm = bmesh.new()
     bm.from_mesh(result)
     bpy.data.meshes.remove(result)
@@ -386,7 +452,23 @@ def _boolean(ob, tools, operation, strip, self_intersect=False, verb="boolean", 
     consumed = list(tools)
     self_intersect = self_intersect or any(o.get(MERGED) for o in (ob, *tools))
     operands = _Operands(ob, tools, operation, strip)
-    bm = _solve(operands.base, operands.tools, operation, self_intersect)
+    # a union of closed solids goes to the MANIFOLD solver: EXACT takes seconds a tool where
+    # the solids share planes (flat pieces of one thickness: 49 of them, 19 s against 0.03 s).
+    # It refuses an operand that is not closed, which EXACT takes
+    fast = (operation == "UNION" and not self_intersect and _MANIFOLD
+            and all(_closed(me) for me in (operands.base, *operands.tools)))
+    sources = None
+    if fast and bpy.app.version < (5, 0):               # 4.5 drops part of the edges' names: see _names_back
+        sources = {0: _edge_names(operands.base)}
+        for me in operands.tools:
+            sources[me.attributes[OPERAND].data[0].value] = _edge_names(me)
+    bm = _solve(operands.base, operands.tools, operation, self_intersect, "MANIFOLD" if fast else "EXACT")
+    if fast and not bm.faces:
+        bm.free()
+        operands = _Operands(ob, tools, operation, strip)
+        bm = _solve(operands.base, operands.tools, operation, self_intersect)
+    elif sources:
+        _names_back(bm, sources, bm.faces.layers.int[OPERAND])
     if operation == "UNION" and not bm.faces and not self_intersect:
         # a union of solids is never empty: the exact solver gave up on an operand that
         # crosses itself (a wire swept round a corner tighter than its radius), which

@@ -56,6 +56,34 @@ class Edits(unittest.TestCase):
         s3d.cut(one, s3d.at(s3d.cylinder("pin", 4, 10), on=s3d.Frame((5, 0, -3))))   # a single frame
         self.assertSolid(one, 20 * 20 * 4 - math.pi * 4 * 4, rel=0.02)
 
+    def test_a_join_of_many_flat_pieces_is_their_outline_extruded(self):
+        """Flat pieces of one thickness, their faces in two planes: one closed solid, as large as their
+        outlines added and extruded once. (Closed solids are fused by the MANIFOLD solver where Blender
+        has it: EXACT took seconds a piece here.)"""
+        spots = [(26 * math.cos(a), 18 * math.sin(a), math.degrees(a) / 2) for a in (k * math.tau / 12 for k in range(12))]
+        rug = s3d.join(*[s3d.at(s3d.extrude("petal", s3d.ellipse(40, 22), 6), x=x, y=y, rz=rz) for x, y, rz in spots])
+        outline = s3d.ellipse(40, 22)
+        outline = s3d.at(outline, x=spots[0][0], y=spots[0][1], rz=spots[0][2])
+        for x, y, rz in spots[1:]:
+            outline = outline + s3d.at(s3d.ellipse(40, 22), x=x, y=y, rz=rz)
+        self.assertSolid(rug, closed_volume(s3d.extrude("flat", outline, 6))[1], rel=1e-4)
+        self.assertEqual(rug.name, "petal", "the first piece keeps its name")
+        self.assertEqual([o.name for o in bpy.data.objects if o.name.startswith("petal")], ["petal"], "the others are used up")
+
+    def test_a_join_takes_a_solid_that_is_not_closed(self):
+        """An operand with a face missing is not for the MANIFOLD solver, which refuses it: EXACT takes it."""
+        from sand3d import edit
+        a, b = s3d.box("a", 10, 10, 10), s3d.at(s3d.box("b", 10, 10, 10), x=5)
+        self.assertTrue(edit._closed(a.data))
+        polygons = b.data.polygons
+        keep = [list(f.vertices) for f in polygons][1:]
+        points = [tuple(v.co) for v in b.data.vertices]
+        b.data.clear_geometry()
+        b.data.from_pydata(points, [], keep)
+        self.assertFalse(edit._closed(b.data))
+        s3d.join(a, b)
+        self.assertGreater(len(a.data.polygons), 6, "the open box is fused in, not dropped")
+
     def test_flat_names_are_dropped(self):
         a = s3d.box("a", 10, 10, 10)
         s3d.join(a, s3d.at(s3d.box("b", 10, 10, 10), x=10))
