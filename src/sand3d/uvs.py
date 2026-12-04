@@ -23,13 +23,6 @@ import numpy as np
 from . import _core
 from ._surface import meshes
 
-try:  # the as-rigid-as-possible system factorized once and solved directly; without scipy, conjugate gradients
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.linalg import factorized
-    SPARSE = True
-except ImportError:
-    SPARSE = False
-
 #: Face attribute: the island of a face. Object property: what `unwrap` chose for the part.
 ISLAND, REPORT = ".s3d_island", "s3d~unwrap"
 UV = "UVMap"
@@ -969,19 +962,8 @@ def _stretch(rest, uv):
 def _system(i, j, w, n, free, x):
     """The as-rigid-as-possible system of the sides (i, j) weighted `w`, on the free unknowns, the others held where
     `x` has them -> solve(b, x): x with its free rows for the right-hand sides `b`, both columns at once. Its matrix
-    is the same every round: factorized once (`SPARSE`), else solved by conjugate gradients."""
-    held = ~free
-    if SPARSE:
-        matrix = coo_matrix((np.r_[w, w, -w, -w], (np.r_[i, j, i, j], np.r_[i, j, j, i])), shape=(n, n)).tocsr()
-        factor = factorized(matrix[free][:, free].tocsc())
-        beside = matrix[free][:, held]
-
-        def solve(b, x):
-            x = x.copy()
-            right = b[free] - beside @ x[held]
-            x[free] = np.stack([factor(right[:, k]) for k in range(2)], 1)
-            return x
-        return solve
+    is the same every round, and this is the one place that solves it: by conjugate gradients, from the round
+    before. A direct solve would come in here, if it lays the parts out as these do."""
     diagonal = np.bincount(i, w, n) + np.bincount(j, w, n)
     diagonal = np.where(diagonal > 1e-9, diagonal, 1.0)
 

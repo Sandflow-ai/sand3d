@@ -1,7 +1,6 @@
 """Unwrap's time on three dense parts, as a scene has them: a crowned seat cushion, a turned stove, a quilted pouf.
 
     PYTHONPATH=src python tests/bench_unwrap.py            # each part built, then unwrapped and timed
-    PYTHONPATH=src python tests/bench_unwrap.py --numpy    # the same, without scipy's sparse solve
     PYTHONPATH=src python tests/bench_unwrap.py --write    # the small parts' UVs, the reference test_unwrap_speed holds
 
 Each part is built at its full size (20 592, 64 320 and 301 420 faces, as dense as an interior's cushion, stove and
@@ -79,9 +78,6 @@ if __name__ == "__main__":
         np.savez_compressed(REFERENCE, **{name: laid(name, True)[0].astype(np.float32) for name in PARTS})
         print(f"wrote {REFERENCE}")
     else:
-        if "--numpy" in sys.argv:
-            from sand3d import uvs as unwrapping
-            unwrapping.SPARSE = False
         for name in PARTS:
             _, faces, seconds = laid(name, False)
             print(f"{name:8} {faces:7d} faces  unwrap {seconds:6.1f} s", flush=True)
