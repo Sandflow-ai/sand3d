@@ -1,6 +1,6 @@
 ---
 title: Glass and ice
-order: 7
+order: 8
 lead: Transparent objects need thickness and something to see through them. Build closed crystals or ice masses, preserve their facets, then use absorption to tint light as it travels through the material.
 hero: glass_crystals
 ---
