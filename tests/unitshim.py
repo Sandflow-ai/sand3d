@@ -141,7 +141,6 @@ LENGTHS = {
                  "ior": "-", "transmission": "-", "scatter": "-", "scatter_distance": "L",
                  "scatter_anisotropy": "-", "coat": "-", "texture": "-"},
     "pattern": {"kind": "-", "size": "P", "octaves": "-", "seed": "-", "density": "-", "spread": "-"},
-    "decal": {"name": "-", "image": "-", "w": "L", "h": "L", "roughness": "-"},
     "texture": {"tile": "P", "height": "-", "color": "-", "roughness": "-", "px": "-"},
     "group": {"name": "-", "children": "-"},
     "assembly": {"name": "-", "children": "-", "anchors": "-"},

@@ -74,8 +74,7 @@ def unwrap(ob, seam="+Y", margin=0.004, hidden=1, by="shape"):
                                          ("hidden", hidden, 0.05, 1, "a scale from 0.05 to 1")):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
             raise ValueError(f"unwrap: {name}={value!r} is not {what}")
-    from .textures import DECAL
-    parts = [p for p in meshes(ob) if DECAL not in p]
+    parts = meshes(ob)
     if not parts:
         raise TypeError("unwrap: a part, a group, an assembly or a list of them is expected")
     if by == "build":

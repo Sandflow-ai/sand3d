@@ -25,7 +25,7 @@ param scatter_anisotropy: Finite value in [-1, 1]; negative backward, zero isotr
 param coat: 0 to 1, a layer of clear varnish over the surface, smooth whatever the roughness.
 param texture: A `texture`: relief, colour and roughness maps over a tile, on parts `unwrap` has been called on.
 limits: None inherits the preset. Each call chooses a preset and overrides, rather than modifying the previous call's overrides. A texture needs UVs from `unwrap`; without them, or in formats other than GLB, the part keeps the texture's mean colour.
-see: [Colour functions](reference/materials#colour-functions), [Textures and decals](reference/materials#textures), [Export](reference/export#formats), [Material comparison examples](reference/materials#presets)
+see: [Colour functions](reference/materials#colour-functions), [Textures](reference/materials#textures), [Export](reference/export#formats), [Material comparison examples](reference/materials#presets)
 :::
 
 ## Inheritance on an assembly {#inheritance}
@@ -135,7 +135,7 @@ Copy keeps the callable; join and merge keep the first object's. Functions live 
 
 GLB always writes callable colour on face corners as COLOR_0. OBJ, URDF and USD use the area-weighted mean in linear colour space. See [colors=](reference/export#export) for plain colours on corners too.
 
-## Textures, UVs and decals {#textures}
+## Textures and UVs {#textures}
 
 A texture gives a surface detail finer than its faces: grain, pores, fibres, bubbles, veins. It
 is built from patterns, baked into maps over one tile, and repeated over the part at the scale
@@ -145,7 +145,7 @@ maps; other formats keep the texture's mean colour.
 ::: fiche unwrap
 sig: unwrap(ob, seam="+Y", margin=0.004, hidden=1, by="shape")
 what: Give every mesh of a part, group, assembly or list UVs in one shared atlas. Returns ob.
-param ob: A part, a group, an assembly or a list of them. Decals are left alone.
+param ob: A part, a group, an assembly or a list of them.
 param seam: The world direction a closed wall opens towards: "+X", "-X", "+Y", "-Y", "+Z" or "-Z". The back by default.
 param margin: The gap between islands, a share of the atlas from 0 to 0.1.
 param hidden: The scale, from 0.05 to 1, of islands nothing outside sees in the current pose; 0.5 makes them half as large.
@@ -184,22 +184,6 @@ see: `pattern`, `material`, `unwrap`
 
 ::: example mat_textures
 note: Click the model to turn it: the relief is in the normal maps, the spheres stay smooth.
-:::
-
-::: fiche decal
-sig: decal(name, image, w, h=None, roughness=0.5)
-what: An image file (PNG or JPEG) on a flat sheet w across, where its alpha lets it show: a sticker, a label, a print.
-param name: The decal's name.
-param image: The image file. Its alpha is kept, so round corners and bare ink show the surface under them.
-param w: Its width in program units.
-param h: Its height; by default the image's own proportions.
-param roughness: 0 to 1.
-limits: The sheet has no thickness and its own UVs, which `unwrap` leaves alone. It lies on Z = 0, facing +Z: place it a hair above a face with `at(label, on=part.face("+Z"), z=0.1)`, or `lay` it. The image goes into the GLB.
-toy: mat_decal | A label 80 mm across on the lid of a parcel.
-see: `at`, `lay`
-:::
-
-::: example mat_decal
 :::
 
 ## Absorption, scattering and light {#media}

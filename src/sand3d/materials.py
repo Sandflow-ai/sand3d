@@ -236,9 +236,6 @@ def _name(tag):
     if FUNCTION in spec:
         spec.pop(FUNCTION, None)
         kind += " face colours"
-    picture = spec.pop("picture", None)
-    if picture is not None:
-        return f"decal {picture[:6]}"
     texture = spec.pop("texture", None)
     if texture is not None:
         import hashlib
@@ -342,9 +339,6 @@ def _material(tag, made, side=None):
         mat.surface_render_method = "BLENDED"
     mat.diffuse_color = (*rgba[:3], v["opacity"])       # what Workbench and the viewport show
     mat.metallic, mat.roughness = v["metallic"], v["roughness"]
-    if "picture" in v:
-        from .textures import print_on
-        print_on(mat, v["picture"])
     if side is not None:
         from .textures import dress
         dress(mat, v["texture"], side)

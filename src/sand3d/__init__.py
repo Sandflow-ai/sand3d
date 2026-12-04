@@ -19,7 +19,7 @@ from .edit import (bend, blend, chamfer, copy, cut, delete, dent, displace, fill
                    pocket, scale, seat, lay, shell, soften, split, taper, twist)
 from .shade import smooth
 from .uvs import unwrap
-from .textures import Pattern, Texture, decal, pattern, texture
+from .textures import Pattern, Texture, pattern, texture
 from .implicit import field, noise, waves
 from .filling import fill
 from .tufts import tufts
@@ -50,7 +50,7 @@ __all__ = [
     # parts
     "gear", "knurl", "thread", "tufts",
     # materials, lights
-    "material", "pattern", "texture", "decal", "smooth", "unwrap", "light",
+    "material", "pattern", "texture", "smooth", "unwrap", "light",
     # articulation
     "joint", "pose", "seat",
     # assembly

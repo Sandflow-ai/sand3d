@@ -113,59 +113,5 @@ class Textures(unittest.TestCase):
         self.assertNotIn("images", gltf(ob))
 
 
-def png(path, size=(8, 4), alpha=True):
-    """A small PNG, red, half of it see-through."""
-    import zlib
-    w, h = size
-    n = 4 if alpha else 3
-    rows = b"".join(b"\0" + bytes(v for x in range(w) for v in (200, 30, 20, 255 if x < w / 2 else 0)[:n]) for _ in range(h))
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6 if alpha else 2, 0, 0, 0))
-                           + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
-    return path
-
-
-class Decals(unittest.TestCase):
-    def setUp(self):
-        s3d.empty_scene()
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.path = png(Path(self.tmp.name) / "label.png")
-
-    def test_it_keeps_the_proportions_and_lies_on_a_face(self):
-        box = s3d.box("box", 60, 40, 20)
-        label = s3d.decal("label", self.path, 30)
-        self.assertEqual([round(d, 4) for d in label.dimensions], [30, 15, 0])
-        s3d.at(label, on=box.face("+X"), z=0.1)
-        m = _core.world(label)
-        self.assertAlmostEqual(m.translation.x, 30.1, places=4)
-        self.assertAlmostEqual((m.to_3x3() @ label.data.polygons[0].normal).x, 1, places=4)
-
-    def test_unwrap_leaves_its_uvs_and_the_glb_carries_it(self):
-        box = s3d.material(s3d.box("box", 60, 40, 20), "plastic")
-        label = s3d.at(s3d.decal("label", self.path, 30), on=box.face("+Z"), z=0.1)
-        root = s3d.unwrap(s3d.assembly("all", box, label))
-        uv = np.empty(8, np.float32)
-        label.data.uv_layers[0].data.foreach_get("uv", uv)
-        self.assertEqual(uv.tolist(), [0, 0, 1, 0, 1, 1, 0, 1])
-        j = gltf(root)
-        mat = next(m for m in j["materials"] if m["name"].startswith("decal"))
-        self.assertIn("baseColorTexture", mat["pbrMetallicRoughness"])
-        self.assertEqual(mat["alphaMode"], "BLEND")
-        self.assertNotIn(self.tmp.name, json.dumps(j))         # no path of this machine in the file
-
-    def test_an_opaque_image_is_opaque_and_an_assembly_s_material_does_not_hide_it(self):
-        label = s3d.decal("label", png(Path(self.tmp.name) / "o.png", alpha=False), 30)
-        root = s3d.material(s3d.group("g", s3d.box("box", 9, 9, 9), label), "oak")
-        mat = next(m for m in gltf(root)["materials"] if m["name"].startswith("decal"))
-        self.assertEqual(mat.get("alphaMode", "OPAQUE"), "OPAQUE")
-
-    def test_arguments(self):
-        for bad in (lambda: s3d.decal("x", "nowhere.png", 3), lambda: s3d.decal("x", self.path, 0), lambda: s3d.decal("x", __file__, 3)):
-            self.assertRaises(ValueError, bad)
-
-
 if __name__ == "__main__":
     unittest.main()
