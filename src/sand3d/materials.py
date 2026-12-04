@@ -571,11 +571,13 @@ def exporting(root, mode="material", *, members=None):
             spec.pop(FUNCTION, None)
             spec['color'] = glow if v['emission'] else '#ffffff'
             tag = json.dumps(spec, sort_keys=True)
-            mat = _material(tag, made)
+            side = _atlas(ob, tag)                             # a texture keeps its maps on the lent material
+            mat = _material(tag, made, side)
             if mode == "vertex":
-                mat.name = "Surface " + str(list(made).index(tag) + 1)
+                mat.name = "Surface " + str(list(made).index(_key(tag, side)) + 1)
             bsdf = mat.node_tree.nodes['Principled BSDF']
-            if mat.node_tree.nodes.get('Face Colour') is None:      # the base colour is the corners'
+            painted = side is not None and "color" in spec.get("texture", {})   # its colour map is the colour
+            if not painted and mat.node_tree.nodes.get('Face Colour') is None:   # the base colour is the corners'
                 node = mat.node_tree.nodes.new('ShaderNodeVertexColor')
                 node.name = 'Face Colour'
                 node.layer_name = COLOR_ATTRIBUTE

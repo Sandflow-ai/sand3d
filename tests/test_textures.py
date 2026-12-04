@@ -10,10 +10,10 @@ import sand3d as s3d
 from sand3d import _core, textures, uvs
 
 
-def gltf(root):
+def gltf(root, colors="material"):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "thing.glb"
-        s3d.export(root, path)
+        s3d.export(root, path, colors=colors)
         raw = path.read_bytes()
     n = struct.unpack("<I", raw[12:16])[0]
     return json.loads(raw[20:20 + n])
@@ -106,6 +106,23 @@ class Textures(unittest.TestCase):
         self.assertIn("KHR_texture_transform", pbr["baseColorTexture"]["extensions"])
         self.assertNotIn("extras", mat)
         self.assertFalse(any("extras" in x for x in j["images"]))
+
+    def test_the_maps_stay_whatever_colours_the_part(self):
+        w = s3d.pattern("cells", 8)
+        skin = s3d.texture(tile=32, px=32, height=0.5 * w, roughness=(w, 0.16, 0.6))
+        painted = s3d.texture(tile=32, px=32, height=0.5 * w, color=(w, "#102030", "#405060"))
+        cases = [({"color": "#a8abb0"}, skin, "material"), ({"color": lambda x, y, z: "#a8abb0"}, skin, "material"),
+                 ({"color": "#a8abb0"}, skin, "vertex"), ({"color": lambda x, y, z: "#a8abb0"}, skin, "vertex"),
+                 ({}, painted, "vertex")]
+        for colour, texture, colors in cases:
+            s3d.empty_scene()
+            ob = s3d.unwrap(s3d.material(s3d.box("slab", 56, 40, 4), "steel", texture=texture, **colour))
+            mat, = gltf(ob, colors)["materials"]
+            self.assertIn("normalTexture", mat, (colour, colors))
+            if "roughness" in texture.spec:
+                self.assertIn("metallicRoughnessTexture", mat["pbrMetallicRoughness"], (colour, colors))
+            if "color" in texture.spec:
+                self.assertIn("baseColorTexture", mat["pbrMetallicRoughness"], (colour, colors))
 
     def test_without_uvs_the_part_is_plain(self):
         ob = s3d.material(s3d.box("a", 50, 50, 50), "plastic",
