@@ -25,6 +25,9 @@ COLOURS = {
     "canyon floor": "#76628a", "leaves": "#3f7a55", "needles": "#2c5a44", "acacia leaves": "#6f7f34",
     "fir needles": "#25553f", "palm fronds": "#4f7a34", "shrub leaves": "#6f7040",
     "column stone": "#a39d90", "mossy column": "#8f9a78",
+    "hard candy": "#d82c3e", "sugar coating": "#e94c82", "chocolate": "#5a3528", "frosting": "#f4b6cc",
+    "crumb": "#e8b15c", "waffle": "#e4ac47", "ice cream": "#8ac9a3", "cotton candy": "#ef9dbd",
+    "macaron": "#b1e0d7", "paper case": "#a48fc9",
     "mushroom cap": "#5a3fb0", "mushroom stem": "#d9cdea", "morel": "#c99a3d", "lantern bark": "#5b4570",
 }
 
@@ -204,6 +207,36 @@ def fungi():
     }
 
 
+def sweets():
+    """The candy land, in the colour of what wears it (one look for a whole cake's cream, pink
+    or white): hard candy with a broad sheen and fine sparkles; a gumdrop's sugar coating;
+    chocolate, soft masses and a glossy streak; piped frosting in swirls; sponge cake and
+    gingerbread full of small pores; a cone's waffle grid; a scoop of ice cream, softly dimpled;
+    cotton candy in fluffy puffs; a macaron's fine grain; a cupcake's pleated paper case."""
+    sheen = p("perlin", (30, 60), 1, 301).steps(0.35)
+    sparkles = dots(8, 0.5, 302)
+    granules = dots(2.5, 0.9, 303)
+    streak = p("perlin", (60, 14), 1, 304).warp(p("perlin", 30, 1, 305), 6).steps(0.45)
+    swirl = p("waves", 10).warp(p("perlin", 20, 1, 306), 6).steps(0.0, 0.5)
+    pores = p("bubbles", 3, density=0.7).warp(p("perlin", 6, 1, 315), 1.2).steps(0.5)
+    ridge = p("waves", 14).steps(0.7)
+    grid = ridge.max(ridge.turn(90))
+    dimples = p("bubbles", 6, density=0.5).warp(p("perlin", 10, 1, 316), 2.5).steps(0.6)
+    puffs = p("bubbles", 12, density=0.9).warp(p("perlin", 15, 1, 307), 3).steps(0.4)
+    return {
+        "hard candy": tinted(60, 1 / 3 + sheen / 3 + sparkles / 3, 0.92, 1.0, 1.12, 1.4),
+        "sugar coating": tinted(60, 0.5 * masses(30, 308) + 0.5 * granules, 0.85, 1.0, 1.1, 1.3),
+        "chocolate": tinted(60, masses(40, 309) * 2 / 3 + streak / 3, 0.8, 0.95, 1.05, 1.35),
+        "frosting": tinted(60, swirl, 0.88, 1.0, 1.08),
+        "crumb": tinted(60, (1 - pores) * 2 / 3 + masses(30, 310) / 3, 0.72, 0.92, 1.0, 1.1),
+        "waffle": tinted(60, grid, 0.8, 1.2),
+        "ice cream": tinted(60, masses(30, 312) * 2 / 3 + (1 - dimples) / 3, 0.85, 1.0, 1.08, 1.15),
+        "cotton candy": tinted(60, masses(20, 313) / 2 + puffs / 2, 0.85, 1.0, 1.1, 1.25),
+        "macaron": tinted(60, dots(2, 0.6, 314), 0.92, 1.0, 1.06),
+        "paper case": tinted(60, p("waves", 8).steps(0.0), 0.85, 1.1),
+    }
+
+
 def ruins():
     """Masonry for columns and walls: cut blocks with their joints; on the shafts, moss
     running down from the joints."""
@@ -374,7 +407,7 @@ def toon():
     pitch, label_size = 140, 11
     rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal),
             (waters(), pool), (grounds(), pool), (foliage(), boulder), (ruins(), trunk),
-            (precious(), gem), (scales(), trunk), (fungi(), trunk)]
+            (precious(), gem), (scales(), trunk), (fungi(), trunk), (sweets(), boulder)]
     columns = max(len(looks) for looks, _ in rows)
     frames = s3d.grid(columns, len(rows), pitch, -pitch)
     parts = []
