@@ -25,6 +25,7 @@ COLOURS = {
     "canyon floor": "#76628a", "leaves": "#3f7a55", "needles": "#2c5a44", "acacia leaves": "#6f7f34",
     "fir needles": "#25553f", "palm fronds": "#4f7a34", "shrub leaves": "#6f7040",
     "column stone": "#a39d90", "mossy column": "#8f9a78",
+    "mushroom cap": "#5a3fb0", "mushroom stem": "#d9cdea", "morel": "#c99a3d", "lantern bark": "#5b4570",
 }
 
 
@@ -176,6 +177,30 @@ def foliage():
         "fir needles": tinted(60, fir, *crown),
         "palm fronds": tinted(60, palm, *crown),
         "shrub leaves": tinted(60, shrub, *crown),
+    }
+
+
+def fungi():
+    """The lantern wood's night forest, in the colour of what wears it (the game recolours its
+    mushrooms one by one): a giant mushroom's cap mottled in soft masses, lighter speckles of
+    every size over its lit masses; its stem in fine fibres running up it; a morel's honeycomb
+    of dark pits between light ridges; a lantern tree's bark, twisted furrows between long
+    blocks."""
+    painted = masses(30, 201)
+    cap = painted * 2 / 3 + dots(7, 1.4, 202) * painted.steps(0.4) / 3
+    fibres = p("perlin", (1.6, 45), 1, 211).warp(p("perlin", (20, 80), 1, 212), 1.5)
+    stem = 0.5 * fibres.steps(0.15) + 0.5 * masses(40, 213)
+    pits = p("plates", 10, 1, 221).warp(p("perlin", 20, 1, 222), 1.5)
+    morel = 1 - pits.steps(0.12, 0.45) / 2 - pits.steps(0.45) / 2
+    blocks = p("plates", (7, 26), 1, 231).warp(p("perlin", (14, 50), 2, 232), 1.6)
+    furrow = p("ridged", (8, 90), 1, 233).warp(p("perlin", (20, 60), 1, 234), 2.5)
+    bark = (furrow.steps(0.6) * (1 - furrow.steps(0.8))) / 3 + blocks.steps(0.14) * (1 - furrow.steps(0.6)) * (
+        2 / 3 + p("perlin", (5, 12), 1, 235).steps(0.1) / 3)
+    return {
+        "mushroom cap": tinted(60, cap, 0.68, 0.92, 1.15, 1.5),
+        "mushroom stem": tinted((60, 120), stem, 0.86, 0.97, 1.06, 1.14),
+        "morel": tinted(60, morel, 0.5, 0.85, 1.25),
+        "lantern bark": tinted((60, 120), bark, 0.5, 0.8, 1.02, 1.3),
     }
 
 
@@ -341,7 +366,7 @@ def cliff(name, k):
 
 
 #: The pieces that wear a look other than their row's shape.
-SHAPES = {"cactus": trunk, "strata": cliff, "column stone": trunk, "mossy column": trunk,
+SHAPES = {"mushroom cap": boulder, "morel": boulder, "cactus": trunk, "strata": cliff, "column stone": trunk, "mossy column": trunk,
           "gold": ingot, "marble": plank}
 
 
@@ -349,7 +374,7 @@ def toon():
     pitch, label_size = 140, 11
     rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal),
             (waters(), pool), (grounds(), pool), (foliage(), boulder), (ruins(), trunk),
-            (precious(), gem), (scales(), trunk)]
+            (precious(), gem), (scales(), trunk), (fungi(), trunk)]
     columns = max(len(looks) for looks, _ in rows)
     frames = s3d.grid(columns, len(rows), pitch, -pitch)
     parts = []
