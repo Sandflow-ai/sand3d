@@ -29,6 +29,7 @@ COLOURS = {
     "crumb": "#e8b15c", "waffle": "#e4ac47", "ice cream": "#8ac9a3", "cotton candy": "#ef9dbd",
     "macaron": "#b1e0d7", "paper case": "#a48fc9",
     "mushroom cap": "#5a3fb0", "mushroom stem": "#d9cdea", "morel": "#c99a3d", "lantern bark": "#5b4570",
+    "jungle leaves": "#2f7a5c", "moss": "#4f8a3a", "liana": "#7a5a3e", "fig root": "#a8a294",
 }
 
 
@@ -237,6 +238,39 @@ def sweets():
     }
 
 
+def jungle():
+    """The jungle, under its roof of leaves. Two barks in their own colours: a kapok's smooth pale
+    grey, ringed with thin dark scars, dotted with lenticels, green with algae in patches; a
+    rainforest tree's red-brown, shallow fissures running up it, pale lichen in blotches. The rest
+    in the colour of what wears it: big glossy leaves, three soft masses with a broad sheen and
+    fine pale veins; cushions of moss in tufts; a liana's fibres twisting along it; a strangler
+    fig's roots, long smooth strands braided together."""
+    mottle = p("perlin", (30, 60), 2, 401).steps(-0.1, 0.3)
+    ring = p("waves", 20).turn(90).warp(p("perlin", (40, 10), 2, 402), 2).steps(0.82)
+    lenticels = dots(7, 0.6, 403).steps(0.5)
+    algae = p("perlin", (25, 40), 2, 404).warp(p("perlin", 15, 1, 405), 3).steps(0.45)
+    kapok = (1 - ring) * ((1 - algae) * (0.25 + 0.25 * mottle + 0.25 * lenticels) + algae)
+    fissure = p("ridged", (7, 80), 1, 411).warp(p("perlin", (16, 50), 1, 412), 2).steps(0.7)
+    lichen = p("perlin", (18, 22), 2, 413).warp(p("perlin", 12, 1, 414), 2.5).steps(0.55)
+    red = (1 - fissure) * ((1 - lichen) * (0.25 + 0.25 * p("perlin", (8, 30), 1, 415).steps(0.0)) + 0.75 * lichen)
+    veins = p("ridged", (3, 40), 1, 421).warp(p("perlin", 20, 1, 422), 2).steps(0.86)
+    sheen = p("perlin", (20, 40), 1, 423).warp(p("perlin", 14, 1, 424), 3).steps(0.5)
+    leaves = 0.5 * masses(26, 425) + 0.25 * sheen + 0.25 * veins
+    cushions = p("bubbles", 9, density=0.9).warp(p("perlin", 12, 1, 431), 2).steps(0.4)
+    moss = cushions * 2 / 3 + p("cells", 2.2, seed=432).steps(0.6) / 3
+    fibres = p("perlin", (1.4, 40), 1, 441).warp(p("perlin", (15, 60), 1, 442), 2).steps(0.1)
+    twist = p("waves", 10).warp(p("perlin", (30, 8), 1, 443), 4).steps(0.3)
+    braid = p("perlin", (4, 90), 2, 451).warp(p("perlin", (30, 90), 1, 452), 4).steps(-0.2, 0.3)
+    return {
+        "kapok bark": flat((60, 120), kapok, "#3d3a35", "#8f8c84", "#a9a69c", "#c4c0b4", "#6f8a4a"),
+        "jungle bark": flat((60, 120), red, "#2e1a12", "#6b3b26", "#82492e", "#b3a68c"),
+        "jungle leaves": tinted(60, leaves, 0.7, 0.88, 1.05, 1.3, 1.6),
+        "moss": tinted(60, moss, 0.7, 0.95, 1.2, 1.4),
+        "liana": tinted((60, 120), 0.5 * fibres + 0.5 * twist, 0.7, 0.95, 1.2),
+        "fig root": tinted((60, 120), braid * 0.8 + dots(9, 0.5, 453).steps(0.5) * 0.2, 0.72, 0.95, 1.1, 1.3),
+    }
+
+
 def ruins():
     """Masonry for columns and walls: cut blocks with their joints; on the shafts, moss
     running down from the joints."""
@@ -399,7 +433,7 @@ def cliff(name, k):
 
 
 #: The pieces that wear a look other than their row's shape.
-SHAPES = {"mushroom cap": boulder, "morel": boulder, "cactus": trunk, "strata": cliff, "column stone": trunk, "mossy column": trunk,
+SHAPES = {"mushroom cap": boulder, "morel": boulder, "jungle leaves": boulder, "moss": boulder, "cactus": trunk, "strata": cliff, "column stone": trunk, "mossy column": trunk,
           "gold": ingot, "marble": plank}
 
 
@@ -407,7 +441,7 @@ def toon():
     pitch, label_size = 140, 11
     rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal),
             (waters(), pool), (grounds(), pool), (foliage(), boulder), (ruins(), trunk),
-            (precious(), gem), (scales(), trunk), (fungi(), trunk), (sweets(), boulder)]
+            (precious(), gem), (scales(), trunk), (fungi(), trunk), (sweets(), boulder), (jungle(), trunk)]
     columns = max(len(looks) for looks, _ in rows)
     frames = s3d.grid(columns, len(rows), pitch, -pitch)
     parts = []
