@@ -30,6 +30,7 @@ COLOURS = {
     "macaron": "#b1e0d7", "paper case": "#a48fc9",
     "mushroom cap": "#5a3fb0", "mushroom stem": "#d9cdea", "morel": "#c99a3d", "lantern bark": "#5b4570",
     "jungle leaves": "#2f7a5c", "moss": "#4f8a3a", "liana": "#7a5a3e", "fig root": "#a8a294",
+    "leather": "#7a3328", "pages": "#efdfab", "slate": "#315d91", "wax": "#efe6cf",
 }
 
 
@@ -271,6 +272,28 @@ def jungle():
     }
 
 
+def library():
+    """The wild library, in the colour of what wears it: a book's leather, soft masses of tone,
+    a fine pebbled grain, paler where it is worn and dark creases across it; the pages' edges,
+    fine lines of paper; slate tiles in overlapping rows, a dark rim where the next row covers
+    each; candle wax, smooth, with runs of wax down it."""
+    pebbles = p("cells", 2.5, seed=501).steps(0.55)
+    worn = p("perlin", (30, 45), 2, 502).warp(p("perlin", 20, 1, 503), 3).steps(0.35)
+    creases = p("creases", 18, 1, 504).steps(0.8)
+    leather = (0.4 * masses(28, 505) + 0.3 * (1 - pebbles) + 0.3 * worn) * (1 - 0.7 * creases)
+    lines = p("waves", 1.6).steps(0.55)
+    pages = 0.75 * lines + 0.25 * p("perlin", (40, 8), 1, 506).steps(0.2)
+    slate = p("scales", (15, 10), seed=507).steps(0.12, 0.6)
+    runs = p("strands", (6, 40), seed=508, density=1, spread=4).steps(0.5)
+    wax = 0.6 * masses(30, 509) + 0.4 * runs
+    return {
+        "leather": tinted(60, leather, 0.62, 0.86, 1.0, 1.18),
+        "pages": tinted(60, pages, 0.84, 1.04),
+        "slate": tinted(60, slate, 0.6, 0.95, 1.15),
+        "wax": tinted((40, 80), wax, 0.9, 1.0, 1.08),
+    }
+
+
 def ruins():
     """Masonry for columns and walls: cut blocks with their joints; on the shafts, moss
     running down from the joints."""
@@ -441,7 +464,8 @@ def toon():
     pitch, label_size = 140, 11
     rows = [(woods(), plank), (barks(), trunk), (stones(), boulder), (crystals(), crystal),
             (waters(), pool), (grounds(), pool), (foliage(), boulder), (ruins(), trunk),
-            (precious(), gem), (scales(), trunk), (fungi(), trunk), (sweets(), boulder), (jungle(), trunk)]
+            (precious(), gem), (scales(), trunk), (fungi(), trunk), (sweets(), boulder), (jungle(), trunk),
+            (library(), boulder)]
     columns = max(len(looks) for looks, _ in rows)
     frames = s3d.grid(columns, len(rows), pitch, -pitch)
     parts = []
