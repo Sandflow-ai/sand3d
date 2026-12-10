@@ -626,6 +626,72 @@ class FoundByIssues(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"join: fusing 'sheet' into 'void' gives nothing"):
             s3d.join(nothing("void"), nothing("sheet"))
 
+    def test_join_with_coplanar_bottom_stays_closed(self):
+        """Joining a cylinder whose bottom is coplanar with a shelled revolve's bottom
+        left open and loose edges on the shared plane (#32)."""
+        r, h, wall, bevel, foot = 1300, 310, 125, 18, 35
+        outline = [(0, 0), (r - foot, 0), (r, bevel), (r, 2 * bevel), (r - foot, 3 * bevel),
+                   (r - foot, h - 2 * bevel), (r, h - bevel), (r - bevel, h), (0, h)]
+        for n in (None, 32, 64, 128):
+            s3d.empty_scene()
+            if n is not None:
+                s3d.facets(n)
+            basin = s3d.shell(s3d.revolve("basin", s3d.poly(outline)), wall, open="+Z")
+            floor = s3d.cylinder("floor", 2 * (r - wall), 90)
+            before_closed, before_vol = closed_volume(basin)
+            with self.subTest(facets=n or "auto"):
+                self.assertTrue(before_closed)
+                self.assertTrue(closed_volume(floor)[0])
+                s3d.join(basin, floor)
+                closed, vol = closed_volume(basin)
+                self.assertTrue(closed)
+                self.assertTrue(manifold(basin))
+                self.assertEqual(shells(basin), 1)
+                self.assertAlmostEqual(vol, before_vol, delta=before_vol * 1e-6)
+                self.assertAlmostEqual(basin.face("bottom").origin.z, 0.0, places=6)
+                if n is None:
+                    water = s3d.fill("water", basin, 250)
+                    self.assertTrue(manifold(water))
+
+        s3d.empty_scene()
+        basin = s3d.shell(s3d.revolve("basin", s3d.poly(outline)), wall, open="+Z")
+        before_vol = closed_volume(basin)[1]
+        floor = s3d.cylinder("floor", 2 * (r - wall), 200)
+        s3d.join(basin, floor)
+        closed, vol = closed_volume(basin)
+        self.assertTrue(closed)
+        self.assertTrue(manifold(basin))
+        self.assertEqual(shells(basin), 1)
+        self.assertGreater(vol, before_vol)
+        self.assertGreater(edges(basin, "floor"), 0)
+        self.assertAlmostEqual(basin.face("floor.top").origin.z, 200.0, places=4)
+
+    def test_join_with_coplanar_bottom_is_deterministic(self):
+        """The manifold fallback for coplanar joins gives the same mesh in two fresh processes."""
+        root = Path(s3d.__file__).resolve().parents[2]
+        code = (
+            "import os, sys, sand3d as s3d\n"
+            "sys.path.insert(0, 'tests')\n"
+            "from harness import digest\n"
+            "r, h, wall, bevel, foot = 1300, 310, 125, 18, 35\n"
+            "outline = [(0, 0), (r - foot, 0), (r, bevel), (r, 2 * bevel), (r - foot, 3 * bevel), "
+            "(r - foot, h - 2 * bevel), (r, h - bevel), (r - bevel, h), (0, h)]\n"
+            "basin = s3d.shell(s3d.revolve('basin', s3d.poly(outline)), wall, open='+Z')\n"
+            "floor = s3d.cylinder('floor', 2 * (r - wall), 90)\n"
+            "s3d.join(basin, floor)\n"
+            "print(digest(basin), flush=True)\n"
+            "os._exit(0)\n"
+        )
+        runs = [
+            subprocess.run(
+                [sys.executable, "-c", code], cwd=root,
+                env={**os.environ, "PYTHONPATH": str(root / "src"), "PYTHONHASHSEED": seed},
+                capture_output=True, text=True, check=True, timeout=120,
+            ).stdout.strip()
+            for seed in ("11", "37")
+        ]
+        self.assertEqual(runs[0], runs[1])
+
 
 if __name__ == "__main__":
     unittest.main()
