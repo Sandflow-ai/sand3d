@@ -65,8 +65,8 @@ def _tool_mesh(tool, rel, strip):
     return me
 
 
-def _evaluate(base_mesh, tool_meshes, operation, self_intersect=False):
-    """Run one EXACT boolean on temporary objects; the evaluated mesh."""
+def _evaluate(base_mesh, tool_meshes, operation, self_intersect=False, solver="EXACT"):
+    """Run one boolean on temporary objects; the evaluated mesh."""
     coll = bpy.data.collections.new("_s3d_tools")
     base = bpy.data.objects.new("_s3d_base", base_mesh)
     tools = []
@@ -75,8 +75,9 @@ def _evaluate(base_mesh, tool_meshes, operation, self_intersect=False):
         coll.objects.link(t)
         tools.append(t)
     mod = base.modifiers.new("boolean", "BOOLEAN")
-    mod.operation, mod.solver = operation, "EXACT"
-    mod.use_self = self_intersect
+    mod.operation, mod.solver = operation, solver
+    if solver == "EXACT":
+        mod.use_self = self_intersect
     if len(tools) == 1:
         mod.operand_type, mod.object = "OBJECT", tools[0]
     else:
@@ -88,9 +89,9 @@ def _evaluate(base_mesh, tool_meshes, operation, self_intersect=False):
     return result
 
 
-def _solve(base_mesh, tool_meshes, operation, self_intersect):
-    """The EXACT result as a bmesh, in a fixed order, its cracks welded."""
-    result = _evaluate(base_mesh, tool_meshes, operation, self_intersect)
+def _solve(base_mesh, tool_meshes, operation, self_intersect, solver="EXACT"):
+    """The boolean result as a bmesh, in a fixed order, its cracks welded."""
+    result = _evaluate(base_mesh, tool_meshes, operation, self_intersect, solver=solver)
     bm = bmesh.new()
     bm.from_mesh(result)
     bpy.data.meshes.remove(result)
@@ -100,6 +101,19 @@ def _solve(base_mesh, tool_meshes, operation, self_intersect):
     _drop_duplicates(bm)
     _drop_tessellation_duplicates(bm)
     return bm
+
+
+def _all_closed(parts):
+    """Whether every mesh object in `parts` is a non-empty closed solid."""
+    for part in parts:
+        bm = bmesh.new()
+        bm.from_mesh(part.data)
+        try:
+            if not bm.faces or _open_edges(bm):
+                return False
+        finally:
+            bm.free()
+    return True
 
 
 def _drop_duplicates(bm):
@@ -222,22 +236,27 @@ class _Operands:
                 kept.setdefault(shape.key, []).append((k, shape))
                 self.tools.append(me)
 
-    def check(self, bm, verb, name):
-        """Raise if `bm` reaches outside the box: a boolean must not hand back something
-        else than the part, as the drill instead of the plate. A result left open by
-        a sliver the solver could not close is the part, nearly whole: it is returned."""
-        move = "clear of the part or into it" if self.operation == "DIFFERENCE" else "into the part"
-        hint = (f"a tool grazes the part (tangent to a face, or flush along a line), or a solid crosses itself — move "
-                f"the tool {move}, and fuse overlapping solids with s3d.join first")
+    def _beyond(self, bm):
         lo, hi = self.box
         pad = _core.mm(1e-3) + 1e-6 * max(hi[k] - lo[k] for k in range(3))
         got = [(min(v.co[k] for v in bm.verts), max(v.co[k] for v in bm.verts)) for k in range(3)] if bm.verts else []
         for axis, (low, high) in enumerate(got):
             for value in (low, high):
                 if not lo[axis] - pad <= value <= hi[axis] + pad:
-                    where = f"{'xyz'[axis]} = {value:.6g}, beyond {lo[axis]:.6g} .. {hi[axis]:.6g}"
-                    raise ValueError(f"{verb}: the result on {name!r} reaches outside the target and its tools "
-                                     f"({where}): {hint}")
+                    return f"{'xyz'[axis]} = {value:.6g}, beyond {lo[axis]:.6g} .. {hi[axis]:.6g}"
+        return None
+
+    def check(self, bm, verb, name):
+        """Raise if `bm` reaches outside the box: a boolean must not hand back something
+        else than the part, as the drill instead of the plate. A result left open by
+        a sliver the solver could not close is the part, nearly whole: it is returned."""
+        where = self._beyond(bm)
+        if where is not None:
+            move = "clear of the part or into it" if self.operation == "DIFFERENCE" else "into the part"
+            hint = (f"a tool grazes the part (tangent to a face, or flush along a line), or a solid crosses itself — move "
+                    f"the tool {move}, and fuse overlapping solids with s3d.join first")
+            raise ValueError(f"{verb}: the result on {name!r} reaches outside the target and its tools "
+                             f"({where}): {hint}")
 
 
 class _Shape:
@@ -441,6 +460,17 @@ def _boolean(ob, tools, operation, strip, self_intersect=False, verb="boolean", 
         for tool in consumed:
             delete(tool)
         raise
+    if bm.faces and _open_edges(bm) and not any(o.get(MERGED) for o in (ob, *tools)) and _all_closed((ob, *tools)):
+        # EXACT can leave open or loose edges on coplanar contacts of closed solids;
+        # Blender's MANIFOLD solver (4.5+) preserves closure on manifold inputs.
+        retry = _Operands(ob, tools, operation, strip)
+        alt = _solve(retry.base, retry.tools, operation, self_intersect, solver="MANIFOLD")
+        if (alt.faces and not _open_edges(alt) and all(e.is_contiguous for e in alt.edges)
+                and alt.faces.layers.int.get(OPERAND) is not None and retry._beyond(alt) is None):
+            bm.free()
+            operands, bm = retry, alt
+        else:
+            alt.free()
     tool_names = [{_core.given_name(tool)} for tool in tools]
     for k, first in operands.same.items():          # a tool left out names its twin's edges
         tool_names[first - 1].add(_core.given_name(tools[k - 1]))
