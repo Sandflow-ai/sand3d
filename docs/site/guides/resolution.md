@@ -1,6 +1,6 @@
 ---
 title: Resolution and cost
-order: 8
+order: 9
 lead: Build the whole object coarsely before detailing one part. Count visible triangles across every copy, then spend geometry where it changes the silhouette at the final image size.
 hero: resolution_steps
 ---

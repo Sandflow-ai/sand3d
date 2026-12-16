@@ -2757,10 +2757,10 @@ class _LayFailure(ValueError):
     """Abort the whole seating before writing any mesh."""
 
 
-def _warn_lay(error):
+def _warn_lay(error: _LayFailure, *, warning_suffix: str = ""):
     if _is_strict():
         raise error
-    _warn(str(error), LayWarning)
+    _warn(f"{error}{warning_suffix}", LayWarning)
 
 
 def lay(ob, over, reach=None, *, step=None):
@@ -2771,8 +2771,9 @@ def lay(ob, over, reach=None, *, step=None):
     after it: its base lies on the skin, what was below stays buried, what was above
     stands as proud. Hits move points along the part's own Z; a face
     stays flat between its points, so give a long piece points along its length. A group
-    is laid in its own frame. When a ray misses, use the nearest surface point and warn.
-    This fallback can move points laterally.
+    is laid in its own frame. When a ray misses, strict mode raises before changing the
+    mesh. Otherwise, use the nearest surface point and warn. This fallback can move
+    points laterally.
 
     A positive step subdivides faces before seating until every edge is at most that length;
     0 leaves the topology. reach bounds the travel from the base plane to the surface;
@@ -2909,8 +2910,10 @@ def _lay(ob, over, reach=None, *, step=None):
                     positions.append(back @ (spot + up * height))
                 if misses:
                     name = _core.given_name(part)
-                    _warn_lay(_LayFailure(f"lay: {name!r}: {misses} point(s) miss carrier {carrier_names} "
-                                          "along Z; using nearest surface points"))
+                    _warn_lay(
+                        _LayFailure(f"lay: {name!r}: {misses} point(s) miss carrier {carrier_names} along Z"),
+                        warning_suffix="; using nearest surface points",
+                    )
                 staged[part] = bm, positions
         for part, (bm, positions) in staged.items():
             mesh = _core.own_mesh(part)

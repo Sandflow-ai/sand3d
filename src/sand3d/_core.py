@@ -291,11 +291,17 @@ class Builder:
         self.bm.verts.index_update()
         self.parameters = {v.index: u for ring, u in zip(rings, parameters) for v in ring}
         tangent_eps = mm(1e-10)
+        before = None
         for i, (ring, u, centre, distance) in enumerate(zip(rings, parameters, centres, lengths)):
             tangent = centres[min(i+1,len(centres)-1)] - centres[max(0,i-1)]
             if tangent.length < tangent_eps:
                 tangent = Vector((0,0,1))
             tangent.normalize()
+            if before is not None and tangent.dot(before) < 0:
+                # A profile that comes back (a cup's inside, a torus's inner half) keeps the frame's
+                # turn: reversed, the frame would mirror the angle on everything past the fold.
+                tangent = -tangent
+            before = tangent
             frame = Frame(centre, tangent) if frame is None else _transport(frame, centre, tangent)
             for v in dict.fromkeys(ring):
                 offset = v.co-centre

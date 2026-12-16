@@ -4,5 +4,6 @@
 - terrain-ground: Terrain, strewn stones, leaf litter, gravel, snow, contact, sand, dunes and wind ripples.
 - organic-forms: Faceted rock, field holes and folds, coral, fungi, verb choice.
 - surface-colour-weathering: Per-face colour, broad weathering, a vectorized example.
+- textures: Relief, roughness and colour finer than the faces; unwrap, tile size, pattern recipes.
 - glass-ice-crystals: Transmission, IOR, absorption, thickness and closed crystals.
 - resolution: Triangle budgets and cost.

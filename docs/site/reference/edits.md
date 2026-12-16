@@ -176,7 +176,7 @@ param over: The carrier surface, containing mesh parts.
 param reach: Maximum distance from the base plane to the found surface; None is unbounded.
 param step: Positive maximum edge length before seating; None or 0 keeps existing vertices.
 toy: edits_lay | An elliptical leaf laid over a stone, refined with step=20.
-limits: Place first, then lay. Rays follow the piece's own Z; when a ray misses the carrier, the code falls back to its nearest surface point, which can also move sideways. A face stays flat between vertices: refine only when the carrier's curvature needs it. A part cannot be seated on itself. Reach failure leaves positions unchanged for the current part or group, but prior list items can already have moved and positive-step refinement can already have changed topology.
+limits: Place first, then lay. Rays follow the piece's own Z. When a ray misses the carrier, strict mode raises before changing the mesh. By default, `lay` warns and uses the nearest surface point, which can also move the piece sideways. A face stays flat between vertices: refine only when the carrier's curvature needs it. A part cannot be seated on itself. Reach failure leaves positions unchanged for the current part or group, but prior list items can already have moved and positive-step refinement can already have changed topology.
 :::
 
 For terrain placement, `lay(at(leaf, on=site), ground)` follows the surface under a sampled site. Common translation and rotation of piece and carrier do not change the result in the piece's frame. Use step=0 unless curvature requires subdivision; step=3, for example, adds sampling at a 3-unit maximum edge length.

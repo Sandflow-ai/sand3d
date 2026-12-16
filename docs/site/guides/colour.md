@@ -35,4 +35,4 @@ Never refine or displace a mesh only to carry finer colour. Widen the colour pat
 ::: chips material noise displace field
 :::
 
-Next: [Glass and ice](guides/glass) for colour that depends on the depth light travels through a solid.
+Next: [Textures and UVs](guides/textures) for detail finer than the faces: relief, roughness and colour maps.

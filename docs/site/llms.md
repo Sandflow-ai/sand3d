@@ -28,6 +28,7 @@ Read the index, then select by the task. Do not load every guide for every objec
 | [terrain-ground.md](https://github.com/Sandflow-ai/sand3d/blob/main/docs/guides/terrain-ground.md) | Ground, scattered stones, leaf litter, gravel, snow, contact, sand, dunes and wind ripples |
 | [organic-forms.md](https://github.com/Sandflow-ai/sand3d/blob/main/docs/guides/organic-forms.md) | Faceted rocks, field holes and folds, coral, fungi and choosing a form-building verb |
 | [surface-colour-weathering.md](https://github.com/Sandflow-ai/sand3d/blob/main/docs/guides/surface-colour-weathering.md) | Per-face colour, broad weathering and a vectorized colour example |
+| [textures.md](https://github.com/Sandflow-ai/sand3d/blob/main/docs/guides/textures.md) | Relief, roughness and colour maps finer than the faces: the unwrap, the tile's size, pattern recipes |
 | [glass-ice-crystals.md](https://github.com/Sandflow-ai/sand3d/blob/main/docs/guides/glass-ice-crystals.md) | Transmission, index of refraction, absorption, thickness and closed crystal geometry |
 | [resolution.md](https://github.com/Sandflow-ai/sand3d/blob/main/docs/guides/resolution.md) | Triangle budgets and the cost of resolution |
 

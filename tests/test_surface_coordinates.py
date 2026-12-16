@@ -81,14 +81,15 @@ class Surfaces(unittest.TestCase):
         self.assertEqual(len(captured), 1)
         self.assertEqual((captured[0].filename, captured[0].lineno), (__file__, line))
         self.assertIs(captured[0].category, edit.LayWarning)
-        self.assertRegex(str(captured[0].message), "plate.*miss.*carrier")
+        self.assertRegex(str(captured[0].message), "plate.*miss.*carrier.*using nearest surface points$")
 
     def test_lay_strict_overhang_preserves_mesh(self):
         carrier = s3d.box("carrier", 10, 10, 2)
         patch = s3d.at(s3d.box("patch", 2, 2, 2), x=10)
-        with edit.strict(), self.assertRaisesRegex(ValueError, "patch.*miss.*carrier"):
+        before = _object_digest(patch)
+        with edit.strict(), self.assertRaisesRegex(ValueError, "patch.*miss carrier.*along Z$"):
             s3d.lay(patch, carrier, step=1)
-        self.assertEqual(len(patch.data.vertices), 8)
+        self.assertEqual(_object_digest(patch), before)
 
     def test_lay_reach_failure_is_atomic_for_nested_lists_and_subdivision(self):
         carrier = s3d.box("carrier", 10, 10, 2)
