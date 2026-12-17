@@ -6,6 +6,7 @@ turns sharply there: the edges a solid grows from those points are its real
 edges, the ones `fillet` and `chamfer` reach by name; the others only facet a
 curve. `p + q` is the union of two profiles, `p - q` the first minus the second.
 """
+import collections
 import heapq
 import math
 
@@ -1090,16 +1091,13 @@ def mirror(p, flip="x"):
     return _from_region(_region([p.loops, flipped], lambda a, b: a > 0 or b > 0))
 
 
-def text(s, size, font=None):
-    """Centred outline.
-
-    The outline of the text `s`, letters `size` high (the font's em), centred on its
-    ink. `font` is the path of a .ttf/.otf file; Blender's own font otherwise."""
-    from ._arabic import visual_text
+def _glyphs(body, size, font, fill):
     curve = bpy.data.curves.new("_text", "FONT")
-    curve.body = visual_text(s)
+    curve.body = body
     curve.size = size
     curve.resolution_u = 6
+    if not fill:
+        curve.fill_mode = "NONE"
     if font:
         curve.font = bpy.data.fonts.load(str(font), check_existing=True)
     ob = bpy.data.objects.new("_text", curve)
@@ -1108,17 +1106,41 @@ def text(s, size, font=None):
     finally:
         bpy.data.curves.remove(curve)
     co = [(v.co.x, v.co.y) for v in mesh.vertices]
-    directed = set()
-    for poly_ in mesh.polygons:
-        vs = list(poly_.vertices)
-        if poly_.normal.z < 0:
-            vs = vs[::-1]
-        directed |= {(vs[i], vs[(i + 1) % len(vs)]) for i in range(len(vs))}
+    if fill:
+        directed = set()
+        for poly_ in mesh.polygons:
+            vs = list(poly_.vertices)
+            if poly_.normal.z < 0:
+                vs = vs[::-1]
+            directed |= {(vs[i], vs[(i + 1) % len(vs)]) for i in range(len(vs))}
+        edges = [(a, b) for a, b in sorted(directed) if (b, a) not in directed]
+    else:
+        edges = sorted(tuple(e.vertices) for e in mesh.edges)
     bpy.data.meshes.remove(mesh)
     outgoing = {}
-    for a, b in sorted(directed):
-        if (b, a) not in directed:
-            outgoing.setdefault(a, []).append(b)
+    for a, b in edges:
+        outgoing.setdefault(a, []).append(b)
+    return co, outgoing
+
+
+def text(s, size, font=None):
+    """Centred outline.
+
+    The outline of the text `s`, letters `size` high (the font's em), centred on its
+    ink. `font` is the path of a .ttf/.otf file; Blender's own font otherwise. Arabic,
+    written in logical order, is joined and laid right to left when the font has the Arabic
+    presentation forms, as Blender's own does."""
+    from ._arabic import visual_text
+    body = visual_text(s)
+    co, outgoing = _glyphs(body, size, font, True)
+    keep = lambda w: w > 0
+    arriving = collections.Counter(b for ends in outgoing.values() for b in ends)
+    if any(len(ends) != arriving[a] for a, ends in outgoing.items()):
+        # bpy 4.5 fills some glyphs whose contours overlap (Arabic joined forms) with faces laid
+        # over one another, and their boundary does not close: take the contours themselves,
+        # filled by the nonzero rule as fonts are.
+        co, outgoing = _glyphs(body, size, font, False)
+        keep = lambda w: w != 0
     if not outgoing:
         raise ValueError(f"text {s!r} has no outline")
     loops = []
@@ -1146,4 +1168,4 @@ def text(s, size, font=None):
             w = Vector(pts[(i + 1) % len(pts)]) - Vector(pts[i])
             sharp.append(u.length == 0 or w.length == 0 or u.normalized().dot(w.normalized()) < math.cos(math.radians(30)))
         shape.append(Loop(*_clean(pts, sharp)))
-    return _from_region(_region([shape], lambda w: w > 0))
+    return _from_region(_region([shape], keep))
