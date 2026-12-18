@@ -173,7 +173,7 @@ def material(ob, kind, color=None, roughness=None, metallic=None, opacity=None, 
         from .textures import Texture
         if not isinstance(texture, Texture):
             raise TypeError("material: texture is what s3d.texture returns")
-        if function is not None and "color" in texture.spec:
+        if function is not None and ("color" in texture.spec or "tint" in texture.spec):
             raise ValueError("material: the colour is a function or the texture's, not both")
         given["texture"] = texture.spec
     tag = json.dumps({"kind": kind, **({FUNCTION: function} if function is not None else {}), **{k: v for k, v in given.items() if v is not None}}, sort_keys=True)
@@ -223,6 +223,9 @@ def look(tag):
             values[name] = _core.mm(values[name])
     values.update(spec)
     texture = values.get("texture")
+    if texture and "tint" in texture:
+        from .textures import tinted
+        texture = values["texture"] = tinted(texture, values["color"])
     if texture and "color" in texture:
         from .textures import mean_color
         values["color"] = mean_color(texture)

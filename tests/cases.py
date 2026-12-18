@@ -756,6 +756,12 @@ def textured():
     return ob, *(hashlib.sha1(m.tobytes()).hexdigest()[:16] for m in textures.maps(skin.spec).values())
 
 
+@case("cover")
+def covered_stone():
+    rock = s3d.hull("rock", [(x, y, z) for x in (-30, 30) for y in (-25, 25) for z in (0, 40)] + [(0, 0, 55), (35, 0, 20)])
+    return s3d.group("covered", rock, s3d.cover("snow", rock, 4), s3d.cover("moss", rock, 2, direction="-Y", seed=3))
+
+
 @case("unwrap")
 def unwrapped():
     lid = s3d.fillet(s3d.extrude("lid", s3d.rect(60, 40, r=8), 10), 3, edges="top")
