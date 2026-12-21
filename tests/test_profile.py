@@ -5,7 +5,7 @@ import unittest
 import sand3d as s3d
 from mathutils import Vector
 from sand3d.edit import strict
-from sand3d.profile import _centripetal
+from sand3d.profile import _centripetal, _flat, _from_region, _region
 
 
 def corners(p):
@@ -39,6 +39,35 @@ class Profiles(unittest.TestCase):
         split = s3d.rect(40, 40) - s3d.rect(20, 80)
         self.assertArea(split, 800, rel=1e-12)
         self.assertEqual(len(split.loops), 2, "a strip right across leaves two pieces")
+
+    def test_a_hole_is_cut_without_resolving_the_holes_far_from_it(self):
+        """A plate resolved all its holes again at each new one: 144 holes took 83 s.
+        The loops clear of the new hole come through as they are, and the profile and
+        its triangles are those the whole resolution gives."""
+        def whole(p, q):
+            return _from_region(_region([p.loops, q.loops], lambda a, b: a > 0 and not b > 0))
+
+        def same(p, q):
+            self.assertEqual([(l.pts, l.sharp) for l in p.loops], [(l.pts, l.sharp) for l in q.loops])
+            self.assertEqual(p.mesh(), q.mesh())
+
+        plate = slow = s3d.rect(60, 60)
+        for x, y in ((-20, -20), (0, -20), (20, -20), (-20, 0)):
+            hole = _flat(s3d.at(s3d.circle(8), x=x, y=y))
+            before = plate.loops
+            plate, slow = plate - hole, whole(slow, hole)
+            same(plate, slow)
+            self.assertTrue(all(any(kept is loop for loop in plate.loops) for kept in before[1:]))
+        self.assertEqual(len(plate.loops), 5)
+        # A loop touching another starts where the whole resolution puts it: it is resolved again.
+        ring = _flat(s3d.at(s3d.rect(6, 2) - s3d.circle(2), x=20, y=20))
+        plate, slow = plate - ring, whole(slow, ring)
+        same(plate, slow)
+        for q in (s3d.at(s3d.circle(8), x=-24, y=-20), s3d.at(s3d.rect(4, 70), x=10), s3d.at(s3d.circle(8), y=20)):
+            plate, slow = plate - _flat(q), whole(slow, _flat(q))
+            same(plate, slow)
+        boss = _flat(s3d.at(s3d.circle(8), x=30, y=-20))
+        same(plate + boss, _from_region(_region([plate.loops, boss.loops], lambda a, b: a > 0 or b > 0)))
 
     def test_placed_profiles_combine_in_their_plane(self):
         frame = s3d.rect(70, 70) - s3d.at(s3d.circle(6), x=-30) - s3d.at(s3d.circle(6), x=30)

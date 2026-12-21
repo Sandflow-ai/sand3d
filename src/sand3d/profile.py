@@ -6,8 +6,10 @@ turns sharply there: the edges a solid grows from those points are its real
 edges, the ones `fillet` and `chamfer` reach by name; the others only facet a
 curve. `p + q` is the union of two profiles, `p - q` the first minus the second.
 """
+import bisect
 import collections
 import heapq
+import itertools
 import math
 
 import bpy
@@ -26,11 +28,20 @@ _CROSSING_LIMIT = 400
 class Loop:
     """One closed outline: points, and whether the outline turns sharply at each."""
 
-    __slots__ = ("pts", "sharp")
+    __slots__ = ("pts", "sharp", "_box", "alone")
 
     def __init__(self, pts, sharp):
         self.pts = [(float(x), float(y)) for x, y in pts]
         self.sharp = [bool(s) for s in sharp]
+        self._box = None
+        self.alone = False   # set by the region engine: no point shared with another loop
+
+    def box(self):
+        """(x0, y0, x1, y1) around the loop."""
+        if self._box is None:
+            xs, ys = zip(*self.pts)
+            self._box = min(xs), min(ys), max(xs), max(ys)
+        return self._box
 
     def area(self):
         p = self.pts
@@ -44,8 +55,10 @@ class Profile:
     """A closed 2D region: what `extrude`, `revolve`, `sweep` and `loft` take."""
 
     def __init__(self, loops):
-        self.loops = [loop if loop.area() >= 0 or len(loops) > 1 else loop.reversed() for loop in loops]
+        self.loops = [loop if len(loops) > 1 or loop.area() >= 0 else loop.reversed() for loop in loops]
         self._mesh = None
+        self._source = None     # the loop sets and rule its mesh comes from, when not from its own loops
+        self._settled = False   # its loops came out of the region engine: they do not cross each other
         self._crossing = None   # where the drawn outline crossed, if split into pieces
 
     def __add__(self, other):
@@ -66,7 +79,7 @@ class Profile:
         """The region triangulated: (points, sharp flags, loops as index lists, triangles).
         Cached; every solid built from this profile shares the same points."""
         if self._mesh is None:
-            self._mesh = _region([self.loops], lambda w: w > 0)
+            self._mesh = _region(*self._source or ([self.loops], lambda w: w > 0))
         return self._mesh
 
     def __repr__(self):
@@ -222,13 +235,57 @@ def _winding(x, y, pts):
     return w
 
 
+def _windings(out, verts, edges, owner, sets):
+    """The winding numbers of every triangle of `out`, one per loop set.
+
+    Outside the hull they are zero, and crossing a piece of a loop from its right to
+    its left adds one for that loop's set: walking from triangle to neighbour gives
+    every triangle its numbers in one pass, however many loops there are."""
+    ov, oedges, ofaces, eorig = out[0], out[1], out[2], out[4]
+    step = {}
+    for (u, v), origins in zip(oedges, eorig):
+        if not origins:
+            continue
+        dx, dy = ov[v][0] - ov[u][0], ov[v][1] - ov[u][1]
+        d = [0] * sets
+        for e in origins:
+            (ax, ay), (bx, by) = verts[edges[e][0]], verts[edges[e][1]]
+            d[owner[e]] += 1 if (bx - ax) * dx + (by - ay) * dy > 0 else -1
+        if any(d):
+            step[u, v], step[v, u] = d, [-x for x in d]
+    left = {(f[i], f[i - 2]): k for k, f in enumerate(ofaces) for i in range(3)}
+    zero = [0] * sets
+    w = [None] * len(ofaces)
+    todo = []
+    for (p, q), k in left.items():
+        if (q, p) not in left and w[k] is None:
+            w[k] = step.get((p, q), zero)
+            todo.append(k)
+    while todo:
+        k = todo.pop()
+        f = ofaces[k]
+        for i in range(3):
+            p, q = f[i], f[i - 2]
+            g = left.get((q, p))
+            if g is not None and w[g] is None:
+                d = step.get((q, p))
+                w[g] = [a + b for a, b in zip(w[k], d)] if d else w[k]
+                todo.append(g)
+    return w
+
+
 def _region(loopsets, keep, extra=()):
+    return _resolve(loopsets, keep, extra)[0]
+
+
+def _resolve(loopsets, keep, extra=()):
     """The region where `keep(*windings)` holds, one winding number per loop set.
 
     Blender's constrained Delaunay triangulation splits the plane along every
-    loop, crossings included; each triangle is kept or not by the winding numbers
-    of its centroid, and the kept triangles' boundary is the region's outline.
-    Returns (points, sharp, loops as index lists, triangles).
+    loop, crossings included; each triangle is kept or not by its winding
+    numbers, and the kept triangles' boundary is the region's outline.
+    Returns (points, sharp, loops as index lists, triangles), and the first input
+    point each loop goes through, or None when loops crossed and made new points.
     """
     verts, sharp, edges, owner = [], [], [], []
     for s, loops in enumerate(loopsets):
@@ -238,27 +295,27 @@ def _region(loopsets, keep, extra=()):
             sharp += loop.sharp
             n = len(loop.pts)
             edges += [(base + i, base + (i + 1) % n) for i in range(n)]
+            owner += [s] * n
     verts += list(extra)
     sharp += [False] * len(extra)
     out = _core.triangulate(verts, edges, 0, EPS)
     ov, ofaces, vorig = out[0], out[2], out[3]
-    sets = [[loop.pts for loop in loops] for loops in loopsets]
+    windings = _windings(out, verts, edges, owner, len(loopsets))
     tris = []
-    for f in ofaces:
+    for f, w in zip(ofaces, windings):
         a, b, c = f
         pa, pb, pc = ov[a], ov[b], ov[c]
         cross = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0])
         if abs(cross) < _core.mm2(1e-12):
             continue
-        x, y = (pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3
-        if keep(*[sum(_winding(x, y, pts) for pts in s) for s in sets]):
+        if keep(*w):
             tris.append((a, b, c) if cross > 0 else (a, c, b))
     edge_set = {(t[i], t[(i + 1) % 3]) for t in tris for i in range(3)}
     outgoing = {}
     for a, b in sorted(edge_set):
         if (b, a) not in edge_set:
             outgoing.setdefault(a, []).append(b)
-    loops = []
+    loops, firsts = [], []
     while outgoing:
         start = min(outgoing)
         loop, v = [], start
@@ -272,6 +329,7 @@ def _region(loopsets, keep, extra=()):
                 break
         first = min(range(len(loop)), key=lambda i: (min(vorig[loop[i]], default=len(verts)), i))
         loops.append(loop[first:] + loop[:first])
+        firsts.append(min(vorig[loop[first]], default=len(verts)))
     used = sorted({v for loop in loops for v in loop} | {v for t in tris for v in t})
     index = {v: i for i, v in enumerate(used)}
     pts = [(ov[v][0], ov[v][1]) for v in used]
@@ -283,18 +341,57 @@ def _region(loopsets, keep, extra=()):
             if u.length and w.length and u.normalized().dot(w.normalized()) > 1 - 1e-9:
                 flags[index[v]] = False
     return (pts, flags, [[index[v] for v in loop] for loop in loops],
-            [tuple(index[v] for v in t) for t in tris])
+            [tuple(index[v] for v in t) for t in tris]), firsts if all(vorig) else None
+
+
+def _loops(region):
+    pts, flags, loops, _ = region
+    uses = collections.Counter(i for loop in loops for i in loop)
+    out = [Loop([pts[i] for i in loop], [flags[i] for i in loop]) for loop in loops]
+    for made, loop in zip(out, loops):
+        made.alone = all(uses[i] == 1 for i in loop)
+    return out
 
 
 def _from_region(region):
-    pts, flags, loops, _ = region
-    profile = Profile([Loop([pts[i] for i in loop], [flags[i] for i in loop]) for loop in loops])
+    profile = Profile(_loops(region))
     profile._mesh = region
+    profile._settled = True
     return profile
 
 
 def _boolean(p, q, keep):
-    return _from_region(_region([p.loops, q.loops], lambda a, b: keep(a > 0, b > 0)))
+    """`p` and `q` combined. Loops of `p` clear of `q` come through as they are, when
+    the rule keeps `p` there: only the loops near `q` are resolved against it, so a
+    plate takes its hundredth hole as fast as its first. The triangles wait for
+    `mesh`, which resolves the whole of both once. A loop that shares a point with
+    another cannot be left out, since resolving it again can move where it starts:
+    one of those clear of `q` and the whole is resolved. So it is when `q` crosses a
+    loop: the point where they cross is the one the whole triangulation computes."""
+    sets, rule = [p.loops, q.loops], lambda a, b: keep(a > 0, b > 0)
+    if not (p._settled and q.loops and keep(True, False) and not keep(False, False)):
+        return _from_region(_region(sets, rule))
+    boxes, gap = [loop.box() for loop in q.loops], _core.mm(EPS)
+    x0, y0 = min(b[0] for b in boxes) - gap, min(b[1] for b in boxes) - gap
+    x1, y1 = max(b[2] for b in boxes) + gap, max(b[3] for b in boxes) + gap
+    near = [k for k, loop in enumerate(p.loops) if (b := loop.box())[0] <= x1 and b[2] >= x0
+            and b[1] <= y1 and b[3] >= y0]
+    close = set(near)
+    if len(near) == len(p.loops) or not all(loop.alone for k, loop in enumerate(p.loops) if k not in close):
+        return _from_region(_region(sets, rule))
+    region, firsts = _resolve([[p.loops[k] for k in near], q.loops], rule)
+    if firsts is None:
+        return _from_region(_region(sets, rule))
+    ends = list(itertools.accumulate(len(p.loops[k].pts) for k in near))
+    # In the order the whole region would give them: by the first input point they go through.
+    placed = [((k, 0), loop) for k, loop in enumerate(p.loops) if k not in close]
+    for first, loop in zip(firsts, _loops(region)):
+        at = bisect.bisect_right(ends, first)
+        placed.append(((near[at] if at < len(near) else len(p.loops), first), loop))
+    placed.sort(key=lambda item: item[0])
+    profile = Profile([loop for _, loop in placed])
+    profile._source, profile._settled = (sets, rule), True
+    return profile
 
 
 def _clean(pts, sharp):
