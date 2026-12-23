@@ -17,6 +17,86 @@ class InvalidFillClearance(UserWarning):
     """The requested wall offset was invalid and the fill uses zero clearance."""
 
 
+class EmptyFill(UserWarning):
+    """No bounded void was retained below the fill plane; returning an empty mesh."""
+
+
+def _shells(bm, reach):
+    """Bounded shells of `bm` inside the `reach` box, as (vertices, faces, volume)."""
+    bm.normal_update()
+    bm.verts.index_update()
+    bm.faces.index_update()
+    pending = set(bm.verts)
+    shells = []
+    while pending:
+        start = min(pending, key=lambda v: v.index)
+        pending.remove(start)
+        stack, vertices = [start], [start]
+        while stack:
+            v = stack.pop()
+            for edge in v.link_edges:
+                other = edge.other_vert(v)
+                if other in pending:
+                    pending.remove(other)
+                    vertices.append(other)
+                    stack.append(other)
+        exterior = any(
+            abs(v.co.x) > reach * 0.99 or abs(v.co.y) > reach * 0.99 or v.co.z < -reach * 0.99
+            for v in vertices
+        )
+        if not exterior:
+            faces = set(f for v in vertices for f in v.link_faces)
+            volume = (
+                sum(
+                    f.verts[0].co.dot(f.verts[i].co.cross(f.verts[i + 1].co))
+                    for f in sorted(faces, key=lambda f: f.index)
+                    for i in range(1, len(f.verts) - 1)
+                )
+                / 6
+            )
+            shells.append((vertices, faces, volume))
+    return shells
+
+
+def _pockets(bm, shells):
+    """Keep the positive-volume shells of `bm` and any enclosed negative cavities; return
+    True when at least one closed manifold pocket remains."""
+    positive = [(vs, fs) for vs, fs, volume in shells if volume > 0]
+    if not positive:
+        return False
+    kept = {v for vs, fs in positive for v in vs}
+    trees = []
+    for vs, fs in positive:
+        vertices = sorted(vs, key=lambda v: v.index)
+        indices = {v: i for i, v in enumerate(vertices)}
+        faces = sorted(fs, key=lambda f: f.index)
+        trees.append(
+            BVHTree.FromPolygons([v.co for v in vertices], [[indices[v] for v in f.verts] for f in faces])
+        )
+    for vs, fs, volume in shells:
+        if volume < 0:
+            # Test each enclosing shell: a hollow submerged obstacle may also
+            # contain a smaller positive cavity closer than the surrounding fill.
+            for tree in trees:
+                point, normal, _, _ = tree.find_nearest(vs[0].co)
+                if point is not None and (vs[0].co - point).dot(normal) < 0:
+                    kept.update(vs)
+                    break
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v not in kept], context="VERTS")
+    return bool(bm.faces) and all(e.is_manifold and e.is_contiguous for e in bm.edges)
+
+
+def _empty_fill(name, matrix, message):
+    if _is_strict():
+        raise ValueError(message)
+    _warn(f"{message}; returning an empty mesh", EmptyFill)
+    mesh = bpy.data.meshes.new(name)
+    ob = _core.new_mesh_object(name, mesh)
+    ob[_core.NAME] = name
+    ob.matrix_basis = matrix
+    return ob
+
+
 def fill(name, container, level, clearance=None):
     """Make the bounded voids below level; negative clearance overlaps the walls.
 
@@ -64,72 +144,43 @@ def fill(name, container, level, clearance=None):
             raise ValueError("fill: container has no solids")
         reach = max(v.length for v in coords) * 2 + _core.mm(1)
         if min(v.z for v in coords) >= 0:
-            raise ValueError("fill: level is below the container bottom")
-        box = box_tool(reach, True)
-        base = box.data
-        bpy.data.objects.remove(box, do_unlink=True)
-        bm = _solve(base, meshes, "DIFFERENCE", False)
-        meshes = []  # _solve consumes the operand meshes
-        bm.normal_update()
-        bm.verts.index_update()
-        bm.faces.index_update()
-        # Connected boundary shells: the artificial sides and bottom mark exterior.
-        pending = set(bm.verts)
-        shells = []
-        while pending:
-            start = min(pending, key=lambda v: v.index)
-            pending.remove(start)
-            stack, vertices = [start], [start]
-            while stack:
-                v = stack.pop()
-                for edge in v.link_edges:
-                    other = edge.other_vert(v)
-                    if other in pending:
-                        pending.remove(other)
-                        vertices.append(other)
-                        stack.append(other)
-            exterior = any(
-                abs(v.co.x) > reach * 0.99 or abs(v.co.y) > reach * 0.99 or v.co.z < -reach * 0.99
-                for v in vertices
-            )
-            if not exterior:
-                faces = set(f for v in vertices for f in v.link_faces)
-                volume = (
-                    sum(
-                        f.verts[0].co.dot(f.verts[i].co.cross(f.verts[i + 1].co))
-                        for f in sorted(faces, key=lambda f: f.index)
-                        for i in range(1, len(f.verts) - 1)
-                    )
-                    / 6
-                )
-                shells.append((vertices, faces, volume))
+            return _empty_fill(name, matrix, "fill: level is below the container bottom")
+        retry_meshes = [m.copy() for m in meshes]
+        try:
+            box = box_tool(reach, True)
+            base = box.data
+            bpy.data.objects.remove(box, do_unlink=True)
+            bm = _solve(base, meshes, "DIFFERENCE", False)
+            meshes = []  # _solve consumes the operand meshes
+            shells = _shells(bm, reach)
+            closed = _pockets(bm, shells)
+            if not closed:
+                # Blender 5.2's EXACT solver can leak displaced pockets to exterior or leave
+                # non-manifold seams where grouped container solids overlap; retry with MANIFOLD.
+                box = box_tool(reach, True)
+                alt_base = box.data
+                bpy.data.objects.remove(box, do_unlink=True)
+                alt = _solve(alt_base, retry_meshes, "DIFFERENCE", False, solver="MANIFOLD")
+                retry_meshes = []
+                alt_shells = _shells(alt, reach)
+                if _pockets(alt, alt_shells):
+                    bm.free()
+                    bm, shells, closed = alt, alt_shells, True
+                else:
+                    if not shells and alt_shells:
+                        shells = alt_shells
+                    alt.free()
+        finally:
+            for mesh in retry_meshes:
+                if mesh.users == 0:
+                    bpy.data.meshes.remove(mesh)
         if not shells:
-            raise ValueError(
-                "fill: nothing retained at this level (below the cavity bottom, open rim or leak)"
+            return _empty_fill(
+                name, matrix, "fill: nothing retained at this level (below the cavity bottom, open rim or leak)"
             )
-        positive = [(vs, fs) for vs, fs, volume in shells if volume > 0]
-        if not positive:
-            raise ValueError("fill: nothing retained at this level (open rim or leak)")
-        kept = {v for vs, fs in positive for v in vs}
-        trees = []
-        for vs, fs in positive:
-            vertices = sorted(vs, key=lambda v: v.index)
-            indices = {v: i for i, v in enumerate(vertices)}
-            faces = sorted(fs, key=lambda f: f.index)
-            trees.append(
-                BVHTree.FromPolygons([v.co for v in vertices], [[indices[v] for v in f.verts] for f in faces])
-            )
-        for vs, fs, volume in shells:
-            if volume < 0:
-                # Test each enclosing shell: a hollow submerged obstacle may also
-                # contain a smaller positive cavity closer than the surrounding fill.
-                for tree in trees:
-                    point, normal, _, _ = tree.find_nearest(vs[0].co)
-                    if point is not None and (vs[0].co - point).dot(normal) < 0:
-                        kept.update(vs)
-                        break
-        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v not in kept], context="VERTS")
-        if not bm.faces or any(not e.is_manifold for e in bm.edges):
+        if not any(volume > 0 for _, _, volume in shells):
+            return _empty_fill(name, matrix, "fill: nothing retained at this level (open rim or leak)")
+        if not closed:
             raise ValueError("fill: boolean did not produce closed pockets; check container intersections")
         bm.normal_update()
         tolerance = max(_core.mm(1e-5), reach * 1e-7)

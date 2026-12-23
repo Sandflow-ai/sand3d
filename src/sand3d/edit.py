@@ -1149,8 +1149,11 @@ def _settle_bevel(ob, bm, faces, kind):
     for i in made:
         bm.faces[i][mark] = 1
     _sort_mesh(bm)   # the welds below collapse in the order they are given, which bevel leaves to the run
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=_core.mm(WELD))   # a bevel clamped to nothing leaves
-    bmesh.ops.dissolve_degenerate(bm, dist=_core.mm(WELD), edges=bm.edges)  # zero-width strips: weld them away
+    reach = max((abs(c) for v in bm.verts for c in v.co), default=0.0)
+    weld = max(_core.mm(WELD), _noise(reach) if _core.MM != 1.0 else 0.0)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=weld)   # a bevel clamped to nothing leaves
+    bmesh.ops.dissolve_degenerate(bm, dist=weld, edges=bm.edges)  # zero-width strips: weld them away
+    _drop_duplicates(bm)
     bm.faces.index_update()
     made = [f.index for f in bm.faces if f[mark]]
     bm.faces.layers.int.remove(mark)              # and so does removing it: by index again
@@ -2292,7 +2295,14 @@ def _refine(bm, size, name, selection=None):
     slivers = [face for face, corners, inside in plans
                if not _fill(bm, face, corners, inside, interpolate=selection is not None, layers=layers)]
     if slivers:                         # one operator for all: each call walks the whole mesh
-        bmesh.ops.triangulate(bm, faces=slivers, quad_method="BEAUTY", ngon_method="BEAUTY")
+        positions = [(v, v.co.copy()) for v in bm.verts] if _core.MM != 1 else []
+        try:
+            for v, co in positions:
+                v.co = co * _core.MM
+            bmesh.ops.triangulate(bm, faces=slivers, quad_method="BEAUTY", ngon_method="BEAUTY")
+        finally:
+            for v, co in positions:
+                v.co = co
 
 
 def _rows(corners, sides, longest, layers=()):
@@ -2355,6 +2365,11 @@ def _fill(bm, face, corners, inside, interpolate=False, layers=()):
         for layer, value in zip(layers, sample[3:]):
             v[layer] = value
         verts.append(v)
+    for t in tris:
+        vs = [verts[i] for i in t]
+        existing = bm.faces.get(vs)
+        if existing is not None and existing != face:
+            return False
     for t in tris:
         bm.faces.new([verts[i] for i in t], face)
     bm.faces.remove(face)

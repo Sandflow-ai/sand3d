@@ -187,15 +187,29 @@ class Fill(unittest.TestCase):
 
         glass = vessel()
         for level in (-1, 1, 35):
-            before = set(bpy.data.objects)
-            with self.assertRaisesRegex(ValueError, "fill:"):
-                s3d.fill("empty", glass, level)
-            self.assertEqual(before, set(bpy.data.objects))
+            with strict():
+                before = set(bpy.data.objects)
+                with self.assertRaisesRegex(ValueError, "fill:"):
+                    s3d.fill("empty", glass, level)
+                self.assertEqual(before, set(bpy.data.objects))
+            with strict(False), warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                line = inspect.currentframe().f_lineno + 1
+                empty = s3d.fill("empty", glass, level)
+                self.assertEqual(len(caught), 1)
+                self.assertEqual(caught[0].category.__name__, "EmptyFill")
+                self.assertEqual((caught[0].filename, caught[0].lineno), (__file__, line))
+                self.assertEqual(len(empty.data.vertices), 0)
+                self.assertEqual(len(empty.data.polygons), 0)
+                s3d.delete(empty)
         with self.assertRaisesRegex(TypeError, "Frame"):
             s3d.fill("ambiguous", [glass], 20)
         s3d.hole(glass, 2, on=s3d.local(glass), depth=5)
-        with self.assertRaisesRegex(ValueError, "leak|retained"):
+        with strict(), self.assertRaisesRegex(ValueError, "leak|retained"):
             s3d.fill("leaking", glass, 20)
+        with strict(False), self.assertWarnsRegex(UserWarning, "leak|retained"):
+            leaking = s3d.fill("leaking", glass, 20)
+            self.assertEqual(len(leaking.data.polygons), 0)
 
     def test_open_part_is_named_and_located(self):
         tray = s3d.shell(s3d.box("tray", 40, 30, 20), 2, open="top")
@@ -243,3 +257,67 @@ class Fill(unittest.TestCase):
         plain = s3d.fill("plain", cup, 20, 0)
         filled = s3d.fill("filled", [cup, obstacle], s3d.Frame((0, 0, 20)), 0)
         self.assertAlmostEqual(volume(plain) - volume(filled), 64 - 27, places=3)
+
+    def test_displaced_reef_basin_with_channel_and_blocks(self):
+        """A displaced limestone basin cut by a filleted channel and pool, with reef blocks
+        embedded into the rim, left non-manifold seams under EXACT in bpy 5.2 (#54)."""
+        s3d.empty_scene()
+        s3d.units("m")
+        s3d.facets(10, smooth=False)
+        crop = [(-0.5, -0.3), (-0.4, -0.47), (-0.16, -0.5), (0.12, -0.46), (0.36, -0.5),
+                (0.48, -0.3), (0.5, 0.12), (0.37, 0.44), (0.04, 0.5), (-0.23, 0.45), (-0.48, 0.31)]
+        ground = s3d.extrude("ground", s3d.poly([(x * 132, y * 116) for x, y in crop]), 32)
+        s3d.displace(ground, 1.3, 19, seed=3, faces="side", step=8)
+        s3d.displace(
+            ground, 5.0, 25,
+            noise=lambda x, y, z: np.clip(
+                -0.48 - 0.18 * np.exp(-((np.sqrt((x / 1.08) ** 2 + y * y) - 33) / 13) ** 2)
+                + 0.42 * s3d.noise(x / 25, y / 25, z * 0, seed=2), -1, 1),
+            direction="+Z", faces="top", step=5.5,
+        )
+        for seed, d, z0, x0, y0, tap in ((3, 61, 26, 0.0, 0.0, -4), (4, 52, 17, 1.0, 0.5, -4), (5, 42, 5, -0.8, 1.0, -3)):
+            ring = s3d.ring(17, d / 2).jitter(x=2.4, y=2.4, seed=seed)
+            mouth = s3d.poly([(f.origin.x, f.origin.y * 0.94) for f in ring])
+            top = 39 if z0 == 26 else 28
+            s3d.cut(ground, s3d.at(s3d.extrude("drop", mouth, top - z0, taper=tap), x=x0, y=y0, z=z0))
+        channel = s3d.at(s3d.wire("channel", [(-13, -26, 0), (-19, -37, 0), (-30, -41, 0)], 5.1, fillet=6), z=29.6)
+        pool = s3d.at(s3d.scale(s3d.sphere("pool", 11), (1, 0.8, 0.48)), x=-30, y=-41, z=29.6)
+        s3d.cut(ground, [channel, pool])
+        block = s3d.at(
+            s3d.loft("block", s3d.station(0, 4.5, 3, n=3), s3d.station(1.7, 2.0, 1.7, x=0.5, n=3)),
+            x=14.6, y=-43.6, z=30.6,
+        )
+        water = s3d.fill("water", s3d.group("terrain", ground, block), 31)
+        self.closed(water)
+
+    def test_displaced_scalloped_bowl(self):
+        """A shelled, filleted bowl displaced twice retained no fill under bpy 5.2 (#54),
+        and bevel clamping in metre units left duplicate sliver triangles for displace."""
+        for unit, facet_count in (("mm", "auto"), ("m", 10)):
+            with self.subTest(unit=unit, facets=facet_count):
+                s3d.empty_scene()
+                s3d.units(unit)
+                s3d.facets(facet_count)
+                scale = 0.001 if unit == "m" else 1.0
+                r, h, wall, lip = 345 * scale, 155 * scale, 25 * scale, 5 * scale
+                outside = [(0, 0), (r * 0.27, 3 * scale), (r * 0.51, h * 0.15),
+                           (r * 0.75, h * 0.45), (r * 0.94, h * 0.81), (r, h)]
+                bowl = s3d.revolve("basin", s3d.poly([s3d.spline(outside, tangents=((1, 0), (0.5, 1))), (0, h)]))
+                bowl = s3d.shell(bowl, wall, open="top")
+                bowl = s3d.fillet(bowl, lip)
+                bowl = s3d.displace(
+                    bowl, amount=8 * scale, size=65 * scale,
+                    noise=lambda x, y, z: np.clip((np.sqrt(x * x + y * y) / r - 0.67) / 0.33, 0, 1) ** 2
+                    * np.cos(10 * np.arctan2(y, x)),
+                    direction="+Z", step=12 * scale,
+                )
+                grain = 24 * scale
+                bowl = s3d.displace(
+                    bowl, amount=4.5 * scale, size=grain,
+                    noise=lambda x, y, z: -np.clip((s3d.noise(x / grain, y / grain, z / grain, seed=31) + 0.12) * 2, 0, 1),
+                    step=10 * scale,
+                )
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    water = s3d.fill("pool", bowl, 113 * scale)
+                self.closed(water)
