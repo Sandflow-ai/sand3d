@@ -2780,6 +2780,144 @@ def twist(ob, angle, axis="+Y", *, step=None):
     return _deform(ob, angle, axis, "twist", step=step)
 
 
+SUBDIVIDE_FACES = 500_000
+
+
+def subdivide(ob, levels=2):
+    """Round a mesh by `levels` rounds of Catmull–Clark subdivision.
+
+    Edit a part in its own frame, or each mesh in a group or assembly
+    independently, and return `ob`. Open rims stay open. Boundary vertices
+    smooth along the rim, with single-face corners pinned. Interior edges
+    round regardless of their shading or angle. Levels are integers from
+    0 to 4, with 0 leaving the mesh as it is."""
+    from ._surface import meshes
+    if isinstance(levels, bool) or not isinstance(levels, int) or not 0 <= levels <= 4:
+        raise ValueError(f"subdivide: levels is an integer from 0 to 4, not {levels!r}")
+    parts = meshes(ob)
+    if not parts:
+        _solids("subdivide", ob)
+    for part in parts:
+        name = _core.given_name(part)
+        bm = bmesh.new()
+        bm.from_mesh(part.data)
+        try:
+            loose_verts = sum(1 for v in bm.verts if not v.link_edges)
+            loose_edges = sum(1 for e in bm.edges if not e.link_faces)
+            if loose_verts or loose_edges:
+                raise ValueError(f"subdivide: {name!r} has loose geometry "
+                                 f"({loose_verts} loose vertices, {loose_edges} loose edges)")
+            junctions = sum(1 for e in bm.edges
+                            if len(e.link_faces) > 2 or (len(e.link_faces) == 2 and not e.is_contiguous))
+            if junctions:
+                raise ValueError(f"subdivide: {name!r} has {junctions} non-manifold edge junction(s)")
+        finally:
+            bm.free()
+    # Count exact output faces across the call before mutating any part.
+    output_faces = sum(
+        len(part.data.polygons) if levels == 0 else sum(
+            4 ** levels if len(p.vertices) == 4 else len(p.vertices) * 4 ** (levels - 1)
+            for p in part.data.polygons
+        )
+        for part in parts
+    )
+    if output_faces > SUBDIVIDE_FACES:
+        raise ValueError(f"subdivide: levels={levels} would produce {output_faces:,} faces, "
+                         f"more than {SUBDIVIDE_FACES:,}: give fewer levels")
+    if levels == 0:
+        return ob
+    for part in parts:
+        _subdivide_part(part, levels)
+    return ob
+
+
+def _subdivide_part(part, levels):
+    source = part.data
+    me = source.copy()
+    # Strip edge/vertex creases so interior edges round regardless of shading or creases.
+    for attr_name in ("crease_edge", "crease_vert"):
+        if attr_name in me.attributes:
+            me.attributes.remove(me.attributes[attr_name])
+    parent_attr = me.attributes.new("s3d~parent_face", "INT", "FACE")
+    parent_attr.data.foreach_set("value", np.arange(len(me.polygons), dtype=np.int32))
+    # Snapshot any baked per-face colours (FACE domain, or uniform-per-face CORNER domain).
+    baked_colors = []
+    for ca in source.color_attributes:
+        width = 4
+        if ca.domain == "FACE":
+            buf = np.empty(len(source.polygons) * width, dtype=np.float32)
+            ca.data.foreach_get("color", buf)
+            baked_colors.append((ca.name, ca.domain, ca.data_type, buf.reshape(-1, width)))
+        elif ca.domain == "CORNER" and len(source.polygons):
+            buf = np.empty(len(source.loops) * width, dtype=np.float32)
+            ca.data.foreach_get("color", buf)
+            buf = buf.reshape(-1, width)
+            starts = _mesh_array(source.polygons, "loop_start")
+            totals = _mesh_array(source.polygons, "loop_total")
+            per_face = buf[starts]
+            repeated = np.repeat(per_face, totals, axis=0)
+            if np.array_equal(buf, repeated):
+                baked_colors.append((ca.name, ca.domain, ca.data_type, per_face))
+    active_color_name = source.color_attributes.active_color.name if source.color_attributes.active_color else None
+    render_color_idx = source.color_attributes.render_color_index
+    materials = list(source.materials)
+    parent_mat = _mesh_array(source.polygons, "material_index") if len(source.polygons) else np.empty(0, dtype=np.int32)
+    parent_smooth = _mesh_array(source.polygons, "use_smooth", dtype=np.bool_) if len(source.polygons) else np.empty(0, dtype=np.bool_)
+
+    temp = bpy.data.objects.new("_s3d_subsurf", me)
+    mod = temp.modifiers.new("subsurf", "SUBSURF")
+    mod.subdivision_type = "CATMULL_CLARK"
+    mod.levels = levels
+    mod.render_levels = levels
+    mod.boundary_smooth = "PRESERVE_CORNERS"
+    mod.uv_smooth = "PRESERVE_BOUNDARIES"
+    mod.use_limit_surface = False
+    mod.use_creases = False
+    mod.use_custom_normals = False
+    result = _core.evaluated_mesh(temp, preserve_all_data_layers=True)
+
+    bm = bmesh.new()
+    bm.from_mesh(result)
+    bpy.data.meshes.remove(result)
+    _sort_mesh(bm)
+    parent_layer = bm.faces.layers.int.get("s3d~parent_face")
+    parents = np.array([f[parent_layer] for f in bm.faces], dtype=np.int32)
+    bm.faces.layers.int.remove(parent_layer)
+
+    old = part.data
+    out = bpy.data.meshes.new(_core.given_name(part))
+    bm.to_mesh(out)
+    bm.free()
+    for mat in materials:
+        out.materials.append(mat)
+    if len(parents) and len(parent_mat):
+        out.polygons.foreach_set("material_index", parent_mat[parents])
+        out.polygons.foreach_set("use_smooth", parent_smooth[parents])
+    for ca_name, domain, data_type, per_face in baked_colors:
+        ca = out.color_attributes.get(ca_name)
+        if ca is None or ca.domain != domain or ca.data_type != data_type:
+            if ca is not None:
+                out.color_attributes.remove(ca)
+            ca = out.color_attributes.new(name=ca_name, type=data_type, domain=domain)
+        child_face_colors = per_face[parents]
+        if domain == "FACE":
+            ca.data.foreach_set("color", child_face_colors.ravel())
+        else:
+            totals = _mesh_array(out.polygons, "loop_total")
+            ca.data.foreach_set("color", np.repeat(child_face_colors, totals, axis=0).ravel())
+    if active_color_name and active_color_name in out.color_attributes:
+        out.color_attributes.active_color = out.color_attributes[active_color_name]
+        if 0 <= render_color_idx < len(out.color_attributes):
+            out.color_attributes.render_color_index = render_color_idx
+    part.data = out
+    _core.hook_objects.append(part)
+    if old.users == 0:
+        bpy.data.meshes.remove(old)
+    out.name = _core.given_name(part)
+    out.update()
+    _core.shade_mesh(part)
+
+
 def taper(ob, s, axis="+Y"):
     """Scale sections across its own axis, from 1 at the near end to ratio s > 0.
 

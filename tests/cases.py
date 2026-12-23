@@ -800,3 +800,12 @@ def grouped_surfaces():
     child = s3d.at(s3d.group("child", s3d.box("pad", 12, 10, 3)), x=15)
     root = s3d.at(s3d.group("root", child), rz=35, x=8)
     return [s3d.scatter(12, root, seed=9), s3d.snap(root, [(20, 10, 30)], direction="-Z")]
+
+
+@case("subdivide")
+def subdivided_cages():
+    lobe = s3d.box("lobe", 36, 18, 72)
+    tab = s3d.at(s3d.box("tab", 18, 18, 18), x=45)
+    out = s3d.subdivide(s3d.group("pair", lobe, tab), levels=1)
+    s3d.smooth(lobe, angle=180)
+    return out

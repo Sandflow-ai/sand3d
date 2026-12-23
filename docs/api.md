@@ -115,6 +115,7 @@ soften(ob, r, angle=30)  # Round all sharp edges
 shell(ob, t, open=None)  # Hollow; open named faces, or the flat faces looking "+Y", "-X +X"
 dent(ob, points, r, depth, *, coords="local")  # Press hollows at points in the mesh's local space; parent: the space the part is in
 blend(ob, *others, r, step=None)  # Fuse others in, creases filled to about radius r on voxels of r / 5; its faces are all blend
+subdivide(ob, levels=2)  # Round a mesh by levels (0..4) of Catmull-Clark subdivision; open rims stay open, corners pinned
 displace(ob, amount, size, noise='perlin', octaves=1, seed=0, direction='normal', fade=None, *, faces=None, coords='local', step=None)  # Push the surface out and in by up to amount, features size across: noise callable or perlin cells ridged turbulence; direction normal, radial or "+Z"…; fade=(z0, z1) along its own Z
 bend(ob, angle, axis="+Y", toward="+Z", *, step=None)  # Curl along its own axis toward a perpendicular direction; degrees, groups bend together
 twist(ob, angle, axis="+Y", *, step=None)  # Turn sections about its own axis, right handed; near end fixed, far end turned angle degrees

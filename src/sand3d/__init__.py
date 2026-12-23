@@ -16,7 +16,7 @@ from . import edit as _edit
 
 from .assembly import Handle, assembly, attach, empty_scene, export, group, units, facets
 from .edit import (bend, blend, chamfer, copy, cut, delete, dent, displace, fillet, hole, intersect, join, merge,
-                   pocket, scale, seat, lay, shell, soften, split, taper, twist)
+                   pocket, scale, seat, lay, shell, soften, split, subdivide, taper, twist)
 from .shade import smooth
 from .uvs import unwrap
 from .textures import Pattern, Texture, pattern, texture
@@ -44,7 +44,7 @@ __all__ = [
     "box", "cylinder", "tube", "cone", "sphere", "wedge", "torus", "dome",
     # edits
     "cut", "join", "intersect", "split", "delete", "copy", "hole", "pocket", "merge", "scale",
-    "fillet", "chamfer", "soften", "shell", "dent", "lay", "blend", "displace", "bend", "twist", "taper",
+    "fillet", "chamfer", "soften", "shell", "dent", "lay", "blend", "displace", "subdivide", "bend", "twist", "taper",
     # frames, placement
     "Frame", "Frames", "bbox", "local", "at", "transform", "grid", "ring", "along", "phyllotaxis", "branches", "vary", "scatter", "snap",
     # parts

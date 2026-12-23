@@ -168,6 +168,14 @@ limits: This is voxel closing, not an exact fillet: convex shapes stay within ab
 
 With fixed `facets(n)`, blend still performs voxel closing, then targets 4 × area / (√3 L²) triangles, at least four, where L = π D / n. It keeps the original result if collapse breaks manifoldness. Raise n if thin branches or cavities disappear.
 
+::: fiche subdivide
+sig: subdivide(ob, levels=2)
+what: Round a mesh by Catmull–Clark subdivision. Edit a part in its own frame, or each mesh in a group or assembly independently, and return ob.
+param ob: A part, group, assembly or list containing meshes.
+param levels: Integer from 0 to 4; 0 leaves the mesh as it is.
+limits: Open rims stay open: boundary vertices smooth along the rim while single-face corners stay pinned. Interior edges round regardless of shading or angle. Each quad becomes four per level, and an n-gon produces n quads on the first pass; calls exceeding 500,000 output faces raise before editing any part. Loose vertices or edges and non-manifold junctions are rejected. Child faces inherit their parent face's material slot, provenance tags and baked per-face colour; colour functions evaluate at the new face centres on export. Keep the part's shading choice and follow with smooth for continuous shading, or displace(..., step=0) for relief on the subdivided vertices.
+:::
+
 ::: fiche lay
 sig: lay(ob, over, reach=None, *, step=None)
 what: Seat a placed piece on a carrier, preserving each point's height above the piece's own Z=0 plane. A flat base follows the carrier; what was below the base stays buried and what was above it stands proud.
