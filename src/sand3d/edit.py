@@ -447,6 +447,51 @@ def _boxes(ob, operands):
     return [_box_text(_box_in_scene(ob, box)) for box in (operands.box, operands.tools_box)]
 
 
+def _volume(me):
+    """The volume a closed mesh holds."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    volume = bm.calc_volume()
+    bm.free()
+    return volume
+
+
+def _solve_manifold(ob, tools, operation, strip):
+    """The operands and their boolean by Blender's MANIFOLD solver (4.5+), its edges named
+    again; None if it gives nothing, or something beyond the operands."""
+    operands = _Operands(ob, tools, operation, strip)
+    sources = {0: _edge_names(operands.base)}
+    for mesh in operands.tools:
+        sources[mesh.attributes[OPERAND].data[0].value] = _edge_names(mesh)
+    bm = _solve(operands.base, operands.tools, operation, False, solver="MANIFOLD")
+    layer = bm.faces.layers.int.get(OPERAND)
+    if not bm.faces or layer is None or operands._beyond(bm) is not None:
+        bm.free()
+        return None
+    _names_back(bm, sources, layer)
+    return operands, bm
+
+
+def _may_lose(operands, bm, largest):
+    """Whether the union `bm` may lack an operand: one left no face on it (it may also lie
+    inside another), or it holds less than the `largest`."""
+    layer = bm.faces.layers.int.get(OPERAND)
+    kept = {f[layer] for f in bm.faces} if layer is not None else ()
+    return len(kept) <= len(operands.tools) or bm.calc_volume() < largest * (1 - 1e-5)
+
+
+def _takes_out(ob, tool):
+    """Whether `tool` holds some of `ob`, more than the film a tool that only touches leaves."""
+    if not _all_closed((ob, tool)):
+        return False
+    common = _solve_manifold(ob, [tool], "INTERSECT", False)
+    if common is None:
+        return False
+    volume = common[1].calc_volume()
+    common[1].free()
+    return volume > 1e-4 * _volume(tool.data)
+
+
 def _boolean(ob, tools, operation, strip, self_intersect=False, verb="boolean", aimed=False):
     """`ob` combined with `tools` (consumed) by `operation`; names written as the module says.
     An operand `merge` made may hold overlapping shells: the boolean fuses them first. A
@@ -455,7 +500,17 @@ def _boolean(ob, tools, operation, strip, self_intersect=False, verb="boolean", 
     consumed = list(tools)
     self_intersect = self_intersect or any(o.get(MERGED) for o in (ob, *tools))
     operands = _Operands(ob, tools, operation, strip)
+    largest = max(map(_volume, (operands.base, *operands.tools))) if operation == "UNION" else None
     bm = _solve(operands.base, operands.tools, operation, self_intersect)
+    if (operation == "UNION" and not self_intersect and not _open_edges(bm)
+            and _may_lose(operands, bm, largest) and _all_closed((ob, *tools))):
+        # EXACT can drop a solid that touches another at one point, and close what is left
+        other = _solve_manifold(ob, tools, operation, strip)
+        if other is not None and other[1].calc_volume() > bm.calc_volume() + 1e-5 * largest:
+            bm.free()
+            operands, bm = other
+        elif other is not None:
+            other[1].free()
     if operation == "UNION" and not bm.faces and not self_intersect:
         # a union of solids is never empty: the exact solver gave up on an operand that
         # crosses itself (a wire swept round a corner tighter than its radius), which
@@ -488,7 +543,9 @@ def _boolean(ob, tools, operation, strip, self_intersect=False, verb="boolean", 
         layer = bm.faces.layers.int[OPERAND]
         used = {f[layer] for f in bm.faces}
         used |= {k for k, first in operands.same.items() if first in used}
-        removing = [t for k, t in enumerate(tools, 1) if k in used]
+        # (unless EXACT left the cut open: the face it lost may be the tool's)
+        opened = not self_intersect and _open_edges(bm)
+        removing = [t for k, t in enumerate(tools, 1) if k in used or opened and _takes_out(ob, t)]
         if len(removing) < len(tools):
             bm.free()
             tools = removing
@@ -514,19 +571,12 @@ def _boolean(ob, tools, operation, strip, self_intersect=False, verb="boolean", 
             and not any(o.get(MERGED) for o in (ob, *tools)) and _all_closed((ob, *tools))):
         # EXACT can leave open or loose edges on coplanar contacts of closed solids;
         # Blender's MANIFOLD solver (4.5+) preserves closure on manifold inputs.
-        retry = _Operands(ob, tools, operation, strip)
-        sources = {0: _edge_names(retry.base)}
-        for mesh in retry.tools:
-            sources[mesh.attributes[OPERAND].data[0].value] = _edge_names(mesh)
-        alt = _solve(retry.base, retry.tools, operation, self_intersect, solver="MANIFOLD")
-        layer = alt.faces.layers.int.get(OPERAND)
-        if (alt.faces and not _open_edges(alt) and all(e.is_contiguous for e in alt.edges)
-                and layer is not None and retry._beyond(alt) is None):
-            _names_back(alt, sources, layer)
+        other = _solve_manifold(ob, tools, operation, strip)
+        if other is not None and not _open_edges(other[1]) and all(e.is_contiguous for e in other[1].edges):
             bm.free()
-            operands, bm = retry, alt
-        else:
-            alt.free()
+            operands, bm = other
+        elif other is not None:
+            other[1].free()
     tool_names = [{_core.given_name(tool)} for tool in tools]
     for k, first in operands.same.items():          # a tool left out names its twin's edges
         tool_names[first - 1].add(_core.given_name(tools[k - 1]))
