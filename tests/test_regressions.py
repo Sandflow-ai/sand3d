@@ -11,7 +11,7 @@ import bmesh
 
 import sand3d as s3d
 from sand3d.edit import MissedCut, strict
-from test_solids import closed_volume, edges
+from test_solids import closed_volume, edges, length
 
 
 def manifold(ob):
@@ -704,6 +704,90 @@ class FoundByIssues(unittest.TestCase):
                 env={**os.environ, "PYTHONPATH": str(root / "src"), "PYTHONHASHSEED": seed},
                 capture_output=True, text=True, check=True, timeout=120,
             ).stdout.strip()
+            for seed in ("11", "37")
+        ]
+        self.assertEqual(runs[0], runs[1])
+
+    @staticmethod
+    def _santa():
+        """Its head stands on its body, and its body on the snow, each by one point."""
+        return s3d.join(s3d.cylinder("snow", 110, 5), s3d.at(s3d.sphere("body", 60), z=5),
+                        s3d.at(s3d.sphere("head", 40), z=65), s3d.at(s3d.cone("hat", 36, 35), z=95),
+                        [s3d.at(s3d.sphere("arm", 20), x=x, y=-8, z=32) for x in (-32, 32)])
+
+    def test_join_keeps_solids_that_touch_at_a_point(self):
+        """EXACT dropped the body and both arms, and closed what was left (#83)."""
+        santa = self._santa()
+        self.assertTrue(manifold(santa))
+        self.assertEqual(shells(santa), 3, "snow, body, head: a point does not link their faces")
+        for x in (-41, 41):                                     # each arm reaches 42
+            self.assertTrue(any(v.co.x / x > 1 and v.co.z < 45 for v in santa.data.vertices))
+        balls = closed_volume(s3d.sphere("body", 60))[1] + closed_volume(s3d.sphere("head", 40))[1]
+        self.assertGreater(closed_volume(santa)[1], balls)
+
+    def test_join_keeps_tubes_that_cross(self):
+        """Three tubes of a basket: the last join lost most of the first two (#83)."""
+        rim = [(140, -110, 60), (300, -110, 60), (300, 110, 60), (140, 110, 60), (140, -110, 60)]
+        floor = [(140, -90, -20), (280, -90, -20), (280, 90, -20), (140, 90, -20), (140, -90, -20)]
+        back = [(140, -90, -20), (140, 90, -20), (140, 110, 60), (140, -110, 60), (140, -90, -20)]
+        basket = s3d.wire("basket", s3d.spline(rim), 8.4)
+        for path in (floor, back):
+            before = closed_volume(basket)[1]
+            s3d.join(basket, s3d.wire("tube", s3d.spline(path), 7.2))
+            closed, volume = closed_volume(basket)
+            self.assertTrue(closed)
+            self.assertGreater(volume, before)
+
+    def test_join_of_a_solid_inside_another_is_the_outer_one(self):
+        """The inner one leaves no face, and nothing is lost."""
+        block = s3d.join(s3d.box("block", 40, 40, 40), s3d.at(s3d.sphere("ball", 20), z=10))
+        self.assertEqual(len(block.data.vertices), 8)
+
+    def test_a_cylinder_is_cut_in_half(self):
+        """EXACT left the flat of the cut open: no face was the tool's, and the cut was taken
+        for a miss (#83)."""
+        for d in (5, 8, 10, 25, 40):
+            for x, y in ((d, 0), (-d, 0), (0, d), (0, -d)):
+                with self.subTest(d=d, x=x, y=y), strict():
+                    s3d.empty_scene()
+                    rod = s3d.cylinder("rod", d, 20)
+                    whole = closed_volume(rod)[1]
+                    s3d.cut(rod, s3d.at(s3d.box("half", 2 * d, 2 * d, 30), x=x, y=y, z=-5))
+                    closed, volume = closed_volume(rod)
+                    self.assertTrue(closed)
+                    self.assertAlmostEqual(volume, whole / 2, delta=whole * 1e-4)
+                    self.assertAlmostEqual(length(rod, "half"), 2 * (d + 20), delta=0.01 * d, msg="the flat is named")
+
+    def test_a_half_cut_still_drops_the_tool_that_only_touches(self):
+        """The cut that EXACT leaves open keeps the tool that takes volume out, and no other."""
+        rod = s3d.cylinder("rod", 10, 20)
+        whole = closed_volume(rod)[1]
+        s3d.cut(rod, s3d.at(s3d.box("half", 20, 20, 30), y=10, z=-5),
+                s3d.at(s3d.box("boss", 2, 2, 5), y=-2.5, z=20))
+        closed, volume = closed_volume(rod)
+        self.assertTrue(closed)
+        self.assertAlmostEqual(volume, whole / 2, delta=whole * 1e-4)
+        self.assertEqual(edges(rod, "boss"), 0)
+
+    def test_the_manifold_fallbacks_are_deterministic(self):
+        """A join and a cut taken again by MANIFOLD give the same mesh in two fresh processes."""
+        root = Path(s3d.__file__).resolve().parents[2]
+        code = (
+            "import os, sys, sand3d as s3d\n"
+            "sys.path.insert(0, 'tests')\n"
+            "from harness import digest\n"
+            "from test_regressions import FoundByIssues\n"
+            "print(digest(FoundByIssues._santa()))\n"
+            "rod = s3d.cylinder('rod', 10, 20)\n"
+            "print(digest(s3d.cut(rod, s3d.at(s3d.box('half', 20, 20, 30), y=10, z=-5))), flush=True)\n"
+            "os._exit(0)\n"
+        )
+        runs = [
+            subprocess.run(
+                [sys.executable, "-c", code], cwd=root,
+                env={**os.environ, "PYTHONPATH": str(root / "src"), "PYTHONHASHSEED": seed},
+                capture_output=True, text=True, check=True, timeout=120,
+            ).stdout.split()
             for seed in ("11", "37")
         ]
         self.assertEqual(runs[0], runs[1])
