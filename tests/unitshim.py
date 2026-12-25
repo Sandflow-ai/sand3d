@@ -75,7 +75,7 @@ LENGTHS = {
     "dome": {"name": "-", "d": "L", "h": "L"},
     # edits
     "cut": {"ob": "-", "tools": "-"},
-    "join": {"ob": "-", "others": "-"},
+    "join": {"ob": "-", "others": "-", "fast": "-"},
     "intersect": {"ob": "-", "tool": "-"},
     "split": {"ob": "-", "frame": "-", "keep": "-"},
     "delete": {"ob": "-"},

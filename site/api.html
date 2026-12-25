@@ -12,7 +12,7 @@
 <h1>The whole API, for a prompt</h1>
 <div class="bande"></div>
 <p class="chapo">Everything a model needs to write sand3d: the rules of the vocabulary, every signature with
-one line on it, and worked examples. 11 652 tokens (o200k_base). Paste it in a system prompt as it is.</p>
+one line on it, and worked examples. 11 684 tokens (o200k_base). Paste it in a system prompt as it is.</p>
 <div class="actions"><button class="btn plein" data-copy="raw">Copy for your prompt</button>
 <a class="btn" href="api.md">api.md, raw</a><a class="btn" href="llms.txt">llms.txt</a></div>
 <p><code>import sand3d as s3d</code>; mm, or <code>units(&quot;m&quot;)</code> first. Makers take a name, return the solid; edits return
@@ -99,7 +99,7 @@ the same <code>facets(...)</code> context. More <code>rings</code> cannot repair
 soften the curvature. Sweep and loft caps are <code>start</code>/<code>end</code>, not <code>bottom</code>/<code>top</code>.</p>
 <h2 id="edits">Edits</h2>
 <div class="fiche"><pre class="code">cut(ob, *tools)  <span class="c"># Subtract tools</span>
-join(ob, *others)  <span class="c"># Return fused ob, consume others; use the return value. ob&#x27;s material wins</span>
+join(ob, *others, fast=<span class="k">False</span>)  <span class="c"># Return fused ob, consume others; use the return value. ob&#x27;s material wins; fast=True tries MANIFOLD on closed solids (faster on coplanar pieces; faces may split differently for fillet/chamfer)</span>
 intersect(ob, tool)  <span class="c"># Keep the common part</span>
 split(ob, frame, keep=<span class="s">&#x27;</span><span class="s">above</span><span class="s">&#x27;</span>)  <span class="c"># By a frame&#x27;s plane</span>
 delete(ob)  <span class="c"># Remove it</span>
@@ -120,7 +120,7 @@ twist(ob, angle, axis=<span class="s">&quot;</span><span class="s">+Y</span><spa
 taper(ob, s, axis=<span class="s">&quot;</span><span class="s">+Y</span><span class="s">&quot;</span>)  <span class="c"># Scale across its own axis, from 1 at the near end to ratio s &gt; 0 at the far end</span>
 smooth(ob, angle=<span class="n">55</span>)  <span class="c"># Shade each descendant mesh by angle; 0 flat, 180 all smooth</span>
 unwrap(ob, *, seam=<span class="s">&quot;</span><span class="s">+Y</span><span class="s">&quot;</span>, margin=<span class="n">0.004</span>, hidden=<span class="n">1</span>, by=<span class="s">&quot;</span><span class="s">shape</span><span class="s">&quot;</span>)  <span class="c"># UVs by shape: planes, walls and cones unrolled, fillets on their wall; one upright atlas at one scale; walls open on the seam side; hidden scales what nothing outside sees; by=&quot;build&quot;: a wire, sweep, loft, revolve or cylinder as one strip along its path and flat caps, however bumpy; call last</span>
-lay(ob, over, reach=<span class="k">None</span>, *, step=<span class="k">None</span>)  <span class="c"># Seat on a surface along own Z, retaining height above own Z=0</span></pre><p class="counts">23 lines · 730 tokens (o200k_base)</p></div>
+lay(ob, over, reach=<span class="k">None</span>, *, step=<span class="k">None</span>)  <span class="c"># Seat on a surface along own Z, retaining height above own Z=0</span></pre><p class="counts">23 lines · 762 tokens (o200k_base)</p></div>
 <h2 id="frames-placement-and-distributions">Frames, placement and distributions</h2>
 <p><code>Frame.point(x,y,z)</code> returns a Vector (no <code>.origin</code>, no <code>.turn</code>); <code>Frame.move(x,y,z)</code> returns a Frame.</p>
 <div class="fiche"><pre class="code">Frame(origin=(<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>), normal=(<span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>), up=<span class="k">None</span>)  <span class="c"># A place to build on</span>
