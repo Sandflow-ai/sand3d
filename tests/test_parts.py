@@ -26,6 +26,15 @@ class UpTo(unittest.TestCase):
         self.assertTrue(closed)
         self.assertAlmostEqual(v, 10 * (1000 - lens), delta=0.005 * v)
 
+    def test_up_to_what_shows_through_the_window_of_a_turned_part(self):
+        """A turned part's faces were cut in triangles by the normals from before its turn: some
+        lay across its window, and stopped the bar there."""
+        window = s3d.at(s3d.extrude("window", s3d.rect(60, 60) - s3d.rect(20, 20), 6), z=20, rx=180)
+        wall = s3d.at(s3d.box("wall", 60, 60, 5), z=50)
+        closed, v = closed_volume(s3d.extrude("bar", s3d.rect(4, 4), until=[window, wall]))
+        self.assertTrue(closed)
+        self.assertAlmostEqual(v, 4 * 4 * 50, places=3)
+
     def test_up_to_needs_a_target_ahead(self):
         far = s3d.at(s3d.box("far", 10, 10, 10), x=500)
         self.assertRaises(ValueError, s3d.extrude, "x", s3d.rect(5, 5), until=far)

@@ -3,6 +3,7 @@ import math
 import unittest
 
 import sand3d as s3d
+from mathutils import Vector
 from test_solids import closed_volume
 
 
@@ -118,6 +119,23 @@ class Frames(unittest.TestCase):
         through = s3d.snap(body, [(0, 0, 75)], direction=(0, 1, 0))
         self.assertTrue(close(through[0].origin, (0, 25, 75)) and close(through[0].normal, (0, 1, 0)),
                         "a line from inside meets the far wall, its normal out of the solid")
+
+    def test_snap_on_a_turned_or_mirrored_part(self):
+        """The normals were the part's from before it was placed: the top of a box turned
+        90° about X was said to face +Y."""
+        for place in (dict(rx=90), dict(ry=90), dict(rx=180), dict(rx=30, ry=40, rz=50),
+                      dict(mirror="x"), dict(mirror="xyz"), dict(rx=90, mirror="y")):
+            for grouped in (False, True):
+                s3d.empty_scene()
+                box = s3d.box("box", 10, 20, 30)
+                ob = s3d.transform(s3d.group("g", box) if grouped else box, x=5, **place)
+                for side in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+                    out = ob.matrix_basis.to_3x3() @ Vector(side)
+                    on = ob.matrix_basis @ Vector((5 * side[0], 10 * side[1], 15 + 15 * side[2]))
+                    for direction in (None, -out):
+                        with self.subTest(place=place, grouped=grouped, side=side, direction=direction):
+                            f, = s3d.snap(ob, [on + out * 40], direction)
+                            self.assertTrue(close(f.origin, on, 1e-4) and close(f.normal, out), f)
 
     def test_snap_takes_named_axes(self):
         body = s3d.at(s3d.box("body", 100, 50, 50), z=75)

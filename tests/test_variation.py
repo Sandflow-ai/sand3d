@@ -197,6 +197,15 @@ class Variation(unittest.TestCase):
             self.assertAlmostEqual(max(abs(delta.x) / 5, abs(delta.y) / 10,
                                        abs(delta.z) / 15), 1, delta=1e-5)
 
+    def test_scatter_stays_on_a_turned_concave_face(self):
+        """A turned face was cut in triangles by the normal from before its turn: some lay
+        across its notch, and took sites there."""
+        notched = s3d.poly([(-30, -30), (30, -30), (30, 30), (10, 30), (10, -10), (-10, -10), (-10, 30), (-30, 30)])
+        part = s3d.at(s3d.extrude("part", notched, 6), rx=180)
+        for f in s3d.scatter(200, part, seed=1):
+            p = part.matrix_basis.inverted() @ f.origin
+            self.assertFalse(abs(p.x) < 9.999 and p.y > -9.999, f"{tuple(p)} is in the notch")
+
     def test_scatter_mesh_area_weights_and_parent_space(self):
         # Two translated cubes, area ratio 1:4. A single candidate selection has
         # no spacing bias, so independent seeds test the area distribution.

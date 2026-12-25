@@ -1013,6 +1013,8 @@ def _surface_candidates(parts, rng):
             # placement reverses handedness, so reverse its faces once.
             if matrix.to_3x3().determinant() < 0:
                 bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
+            # `transform` moves the points alone, and an n-gon is cut along its normal.
+            bm.normal_update()
             # Equal quad diagonals must not choose a different split when the
             # program changes units and float32 rounding breaks the tie.
             bmesh.ops.triangulate(bm, faces=list(bm.faces), quad_method='FIXED',
