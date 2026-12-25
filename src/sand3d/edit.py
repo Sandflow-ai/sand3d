@@ -2885,6 +2885,7 @@ def _lay_roots(ob):
 
 def _lay_refine(bm, matrix, back, step, name):
     bm.transform(matrix)
+    bm.normal_update()      # `transform` moves the points alone, and an n-gon is cut along its normal
     bmesh.ops.triangulate(bm, faces=list(bm.faces), quad_method='FIXED', ngon_method='EAR_CLIP')
     while not all(e.calc_length() <= step*(1+1e-6) for e in bm.edges):
         edges = list(bm.edges)

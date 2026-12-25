@@ -140,14 +140,19 @@ def unknown(owner, kind, missing, known):
 
 def mm_tree(ob, matrix):
     """A BVH of `ob`'s mesh placed by `matrix`, in millimetres: Blender's BVH pads its boxes
-    in its own units, which breaks ties — search it with points times `in_mm(1.0)`."""
+    in its own units, which breaks ties — search it with points times `in_mm(1.0)`. The
+    normals it gives point out of the part as placed."""
     from mathutils.bvhtree import BVHTree
     size = in_mm(1.0)
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     bm.transform(matrix)
+    if matrix.to_3x3().determinant() < 0:       # a mirror image: its faces turn over
+        bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
     if size != 1.0:
         bmesh.ops.scale(bm, vec=(size,) * 3, verts=bm.verts)
+    # `transform` moves the points alone; the tree gives these normals, and cuts n-gons by them.
+    bm.normal_update()
     tree = BVHTree.FromBMesh(bm)
     bm.free()
     return tree

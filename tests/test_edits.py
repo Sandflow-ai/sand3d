@@ -5,6 +5,7 @@ import unittest
 import bpy
 
 import sand3d as s3d
+from mathutils import Vector
 from test_solids import closed_volume, edges, faces, length
 
 
@@ -84,6 +85,39 @@ class Edits(unittest.TestCase):
         cone = math.pi * 3 / 3 * (36 + 9 + 18)
         self.assertSolid(sunk, 32000 - cone - math.pi * 9 * 17)
 
+    def test_a_blind_hole_in_a_turned_plate(self):
+        """The side a hole enters by was read off the normals the plate had before its turn:
+        10 deep into a plate 14 thick, it came out 5 deep, or 0.28 or 8.28 deep from the far
+        side."""
+        for normal in ((1, 0, 0), (0, -1, 0), (0, 0, -1)):
+            for side in (1, -1):
+                for where, lift in (("on the face", 0), ("in front of it", 5), ("inside", -6)):
+                    with self.subTest(normal=normal, side=side, where=where):
+                        s3d.empty_scene()
+                        plate = s3d.extrude("plate", s3d.rect(220, 280, r=14), 14, both=True,
+                                            on=s3d.Frame((0, 0, 0), normal))
+                        whole = closed_volume(plate)[1]
+                        out = Vector(normal) * side
+                        s3d.hole(plate, 28, depth=10, on=s3d.Frame(out * (7 + lift), out))
+                        closed, volume = closed_volume(plate)
+                        self.assertTrue(closed)
+                        self.assertAlmostEqual(whole - volume, math.pi * 14 ** 2 * 10, delta=60)
+                        mouth = {round(Vector(p).dot(out), 3) for p in plate.edge("hole").points}
+                        self.assertEqual(mouth, {7.0}, "its mouth is on the side the frame looks to")
+
+    def test_a_blind_hole_in_a_mirrored_part(self):
+        """A point (x, y) over a part's lower step starts the hole on the step, in the part
+        and in its mirror image alike."""
+        for mirror, x in ((None, 10), ("x", -10), ("y", 10), ("xy", -10)):
+            with self.subTest(mirror=mirror):
+                s3d.empty_scene()
+                block = s3d.box("block", 40, 40, 20)
+                s3d.cut(block, s3d.at(s3d.box("step", 20, 50, 20), x=10, z=10))
+                s3d.transform(block, mirror=mirror)
+                s3d.hole(block, 6, on=(x, 0), depth=4)
+                self.assertSolid(block, 40 * 40 * 20 - 20 * 40 * 10 - math.pi * 9 * 4, rel=1e-3)
+                self.assertEqual({round(p[2], 3) for p in block.edge("hole").points}, {10.0})
+
     def test_pocket(self):
         plate = s3d.box("plate", 80, 50, 10)
         s3d.pocket(plate, s3d.rect(20, 10), depth=3)
@@ -92,6 +126,15 @@ class Edits(unittest.TestCase):
         self.assertEqual(edges(plate, "pocket.side"), 4)
         s3d.pocket(plate, s3d.circle(8))
         self.assertSolid(plate, 40000 - 600 - math.pi * 16 * 7)
+
+    def test_a_pocket_in_the_sunken_face_of_a_turned_part(self):
+        """Given no frame, a pocket starts on the surface over the origin. On a turned part it
+        started in the air above the sunken face, and cut nothing."""
+        part = s3d.box("part", 40, 40, 20)
+        s3d.cut(part, s3d.at(s3d.box("notch", 20, 20, 11), z=-1))
+        s3d.at(part, rx=180)
+        s3d.pocket(part, s3d.rect(8, 6), depth=3)
+        self.assertSolid(part, 40 * 40 * 20 - 20 * 20 * 10 - 8 * 6 * 3, rel=1e-5)
 
     def test_merge_and_scale(self):
         m = s3d.merge(s3d.box("m", 10, 10, 10), s3d.at(s3d.box("n", 10, 10, 10), x=20, rz=45))

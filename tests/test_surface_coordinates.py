@@ -157,6 +157,16 @@ class Surfaces(unittest.TestCase):
             self.assertTrue(all((patch.data.vertices[e.vertices[0]].co-
                                  patch.data.vertices[e.vertices[1]].co).length <= 8.0001 for e in patch.data.edges))
 
+    def test_lay_cuts_a_turned_part_of_a_group_inside_its_outline(self):
+        """Its faces were cut in triangles by the normals from before its turn: they filled its notch."""
+        ground = s3d.at(s3d.box("ground", 100, 100, 5), z=-5)
+        notched = s3d.at(s3d.extrude("notched", s3d.poly([(-30, -30), (30, -30), (30, 30), (10, 30), (10, -10),
+                                                          (-10, -10), (-10, 30), (-30, 30)]), 6), rx=180)
+        area = sum(p.area for p in notched.data.polygons)
+        s3d.lay(s3d.group("piece", notched), ground, step=8)
+        self.assertGreater(len(notched.data.polygons), 100)
+        self.assertAlmostEqual(sum(p.area for p in notched.data.polygons), area, delta=.01)
+
     def test_reach_rejects_a_remote_surface_without_moving_the_piece(self):
             ball = s3d.at(s3d.sphere('ball', 200), z=-200)
             piece = s3d.at(s3d.extrude('patch', s3d.rect(20,20), 2), z=50)
