@@ -10,14 +10,15 @@ Lengths below are in program units, millimetres by default. Booleans work on sol
 
 ::: fiche cut join intersect
 sig: cut(ob, *tools)
-sig: join(ob, *others)
+sig: join(ob, *others, fast=False)
 sig: intersect(ob, tool)
 what: `cut` subtracts tools, `join` fuses solids, and `intersect` keeps their common volume. The tools or other solids are consumed.
 param ob: The solid to change.
 param tools, others: Solids or lists of solids; cut and join accept several. To repeat a tool, place copies with `at(tool, on=frames)`.
+param fast: For join, try Blender's MANIFOLD solver first on closed, non-merged solids, falling back to EXACT if an operand is open or the checks fail. Much faster when flat pieces share planes.
 param tool: One solid for intersect.
 toy: edits_booleans | A drilled and notched plate with a joined boss; beside it, the intersection of a cube and a sphere.
-limits: A cut that removes nothing raises. Join keeps the first solid's name and material; other materials are lost, with a warning. Use a group for touching parts that must keep separate materials. Use the returned solid.
+limits: A cut that removes nothing raises. Join keeps the first solid's name and material; other materials are lost, with a warning. Use a group for touching parts that must keep separate materials. Use the returned solid. With `fast=True`, the shape is the same, but faces may be split differently, so a later `fillet` or `chamfer` can give a different result.
 :::
 
 ::: fiche split

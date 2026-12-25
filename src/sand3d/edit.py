@@ -1,6 +1,7 @@
 """Edits: verbs that change a solid in place and return it.
 
-Booleans start with Blender's EXACT solver and may retry with MANIFOLD on open results.
+Booleans start with Blender's EXACT solver and may retry with MANIFOLD on open results;
+`join(..., fast=True)` tries MANIFOLD first on closed solids.
 They run on temporary copies in the target's own mesh space — the result never depends on
 the depsgraph's state, the active object or the selection. Tools are consumed.
 
@@ -447,86 +448,99 @@ def _boxes(ob, operands):
     return [_box_text(_box_in_scene(ob, box)) for box in (operands.box, operands.tools_box)]
 
 
-def _boolean(ob, tools, operation, strip, self_intersect=False, verb="boolean", aimed=False):
+def _solve_manifold(ob, tools, operation, strip):
+    """Run Blender's MANIFOLD solver and keep the result only when closure, orientation,
+    operand tags and bounds all hold; restore edge names on both Blenders."""
+    operands = _Operands(ob, tools, operation, strip)
+    sources = {0: _edge_names(operands.base)}
+    for mesh in operands.tools:
+        sources[mesh.attributes[OPERAND].data[0].value] = _edge_names(mesh)
+    bm = _solve(operands.base, operands.tools, operation, False, solver="MANIFOLD")
+    layer = bm.faces.layers.int.get(OPERAND)
+    if (bm.faces and not _open_edges(bm) and all(e.is_contiguous for e in bm.edges)
+            and layer is not None and operands._beyond(bm) is None):
+        _names_back(bm, sources, layer)
+        return operands, bm
+    bm.free()
+    return None, None
+
+
+def _boolean(ob, tools, operation, strip, self_intersect=False, verb="boolean", aimed=False, fast=False):
     """`ob` combined with `tools` (consumed) by `operation`; names written as the module says.
     An operand `merge` made may hold overlapping shells: the boolean fuses them first. A
     result that is no solid the operands can give raises; the tools are used up anyway."""
     name = _core.given_name(ob)
     consumed = list(tools)
     self_intersect = self_intersect or any(o.get(MERGED) for o in (ob, *tools))
-    operands = _Operands(ob, tools, operation, strip)
-    bm = _solve(operands.base, operands.tools, operation, self_intersect)
-    if operation == "UNION" and not bm.faces and not self_intersect:
-        # a union of solids is never empty: the exact solver gave up on an operand that
-        # crosses itself (a wire swept round a corner tighter than its radius), which
-        # the self-intersecting solver takes
-        bm.free()
-        self_intersect = True
+    operands, bm, tried_manifold = None, None, False
+    if fast and operation == "UNION" and not self_intersect and _all_closed((ob, *tools)):
+        tried_manifold = True
+        operands, bm = _solve_manifold(ob, tools, operation, strip)
+    empty_intersection = None
+    if bm is None:
         operands = _Operands(ob, tools, operation, strip)
         bm = _solve(operands.base, operands.tools, operation, self_intersect)
-    if operation == "UNION" and not bm.faces:
-        bm.free()
-        names = ", ".join(repr(_core.given_name(t)) for t in tools)
-        for tool in consumed:
-            delete(tool)
-        raise ValueError(f"{verb}: fusing {names} into {name!r} gives nothing — the solver could not read them as "
-                         f"solids: a solid that crosses itself, or one that is not closed")
-    if operation == "DIFFERENCE" and not bm.faces:
-        bm.free()
-        for tool in consumed:
-            delete(tool)
-        raise ValueError(f"{verb}: the tools take all of {name!r} away — nothing would be left")
-    empty_intersection = None
-    if operation == "INTERSECT" and not bm.faces:
-        names = ", ".join(repr(_core.given_name(t)) for t in tools)
-        part, tools_at = _boxes(ob, operands)
-        empty_intersection = (f"{verb}: {name!r} and {names} share nothing — they miss each other, or only touch "
-                              f"(their boxes {part}; {tools_at}); returning an empty mesh")
-    if operation == "DIFFERENCE":
-        # a tool that leaves no face took no volume out: it only touched, and printed its
-        # footprint on the face it stands on, in slivers a later bevel clamps to nothing
-        layer = bm.faces.layers.int[OPERAND]
-        used = {f[layer] for f in bm.faces}
-        used |= {k for k, first in operands.same.items() if first in used}
-        removing = [t for k, t in enumerate(tools, 1) if k in used]
-        if len(removing) < len(tools):
+        if operation == "UNION" and not bm.faces and not self_intersect:
+            # a union of solids is never empty: the exact solver gave up on an operand that
+            # crosses itself (a wire swept round a corner tighter than its radius), which
+            # the self-intersecting solver takes
             bm.free()
-            tools = removing
-            if not tools:
-                for tool in consumed:
-                    delete(tool)
-                if aimed:   # a tool in the wrong place is the commonest silent mistake: say so
-                    part, tools_at = (_box_in_scene(ob, box) for box in (operands.box, operands.tools_box))
-                    _missed(_nothing_cut(f"{verb}: no tool cuts into {name!r} — they miss it, or only touch it (its "
-                                       f"box {_box_text(part)}; the tools' {_box_text(tools_at)})",
-                                       name, part, tools_at))
-                return ob
+            self_intersect = True
             operands = _Operands(ob, tools, operation, strip)
             bm = _solve(operands.base, operands.tools, operation, self_intersect)
-    try:
-        operands.check(bm, verb, name)
-    except ValueError:
-        bm.free()
-        for tool in consumed:
-            delete(tool)
-        raise
-    if (not self_intersect and bm.faces and _open_edges(bm)
-            and not any(o.get(MERGED) for o in (ob, *tools)) and _all_closed((ob, *tools))):
-        # EXACT can leave open or loose edges on coplanar contacts of closed solids;
-        # Blender's MANIFOLD solver (4.5+) preserves closure on manifold inputs.
-        retry = _Operands(ob, tools, operation, strip)
-        sources = {0: _edge_names(retry.base)}
-        for mesh in retry.tools:
-            sources[mesh.attributes[OPERAND].data[0].value] = _edge_names(mesh)
-        alt = _solve(retry.base, retry.tools, operation, self_intersect, solver="MANIFOLD")
-        layer = alt.faces.layers.int.get(OPERAND)
-        if (alt.faces and not _open_edges(alt) and all(e.is_contiguous for e in alt.edges)
-                and layer is not None and retry._beyond(alt) is None):
-            _names_back(alt, sources, layer)
+        if operation == "UNION" and not bm.faces:
             bm.free()
-            operands, bm = retry, alt
-        else:
-            alt.free()
+            names = ", ".join(repr(_core.given_name(t)) for t in tools)
+            for tool in consumed:
+                delete(tool)
+            raise ValueError(f"{verb}: fusing {names} into {name!r} gives nothing — the solver could not read them as "
+                             f"solids: a solid that crosses itself, or one that is not closed")
+        if operation == "DIFFERENCE" and not bm.faces:
+            bm.free()
+            for tool in consumed:
+                delete(tool)
+            raise ValueError(f"{verb}: the tools take all of {name!r} away — nothing would be left")
+        if operation == "INTERSECT" and not bm.faces:
+            names = ", ".join(repr(_core.given_name(t)) for t in tools)
+            part, tools_at = _boxes(ob, operands)
+            empty_intersection = (f"{verb}: {name!r} and {names} share nothing — they miss each other, or only touch "
+                                  f"(their boxes {part}; {tools_at}); returning an empty mesh")
+        if operation == "DIFFERENCE":
+            # a tool that leaves no face took no volume out: it only touched, and printed its
+            # footprint on the face it stands on, in slivers a later bevel clamps to nothing
+            layer = bm.faces.layers.int[OPERAND]
+            used = {f[layer] for f in bm.faces}
+            used |= {k for k, first in operands.same.items() if first in used}
+            removing = [t for k, t in enumerate(tools, 1) if k in used]
+            if len(removing) < len(tools):
+                bm.free()
+                tools = removing
+                if not tools:
+                    for tool in consumed:
+                        delete(tool)
+                    if aimed:   # a tool in the wrong place is the commonest silent mistake: say so
+                        part, tools_at = (_box_in_scene(ob, box) for box in (operands.box, operands.tools_box))
+                        _missed(_nothing_cut(f"{verb}: no tool cuts into {name!r} — they miss it, or only touch it (its "
+                                           f"box {_box_text(part)}; the tools' {_box_text(tools_at)})",
+                                           name, part, tools_at))
+                    return ob
+                operands = _Operands(ob, tools, operation, strip)
+                bm = _solve(operands.base, operands.tools, operation, self_intersect)
+        try:
+            operands.check(bm, verb, name)
+        except ValueError:
+            bm.free()
+            for tool in consumed:
+                delete(tool)
+            raise
+        if (not tried_manifold and not self_intersect and bm.faces and _open_edges(bm)
+                and _all_closed((ob, *tools))):
+            # EXACT can leave open or loose edges on coplanar contacts of closed solids;
+            # Blender's MANIFOLD solver (4.5+) preserves closure on manifold inputs.
+            retry, alt = _solve_manifold(ob, tools, operation, strip)
+            if alt is not None:
+                bm.free()
+                operands, bm = retry, alt
     tool_names = [{_core.given_name(tool)} for tool in tools]
     for k, first in operands.same.items():          # a tool left out names its twin's edges
         tool_names[first - 1].add(_core.given_name(tools[k - 1]))
@@ -620,18 +634,25 @@ def cut(ob, *tools):
     return _boolean(ob, tools, "DIFFERENCE", strip=True, verb="cut", aimed=True) if tools else ob
 
 
-def join(ob, *others):
+def join(ob, *others, fast=False):
     """Fuse others in; ob's material wins: group keeps each its own.
 
     `ob` and `others` fused into one solid, `ob`'s name kept; a list is worth its
     solids. The others are used up, and so are their materials: the solid wears `ob`'s.
-    Parts of different materials that touch are a `group`, each keeping its own."""
+    Parts of different materials that touch are a `group`, each keeping its own.
+
+    With `fast=True`, tries Blender's MANIFOLD solver first on closed, non-merged
+    solids and falls back to EXACT if an operand is open or the result fails checks.
+    Much faster when flat pieces share planes; same shape, but faces may be split
+    differently, so a later `fillet` or `chamfer` can give a different result."""
+    if not isinstance(fast, bool):
+        raise ValueError(f"join: fast is True or False, not {fast!r}")
     others = _flat(others)
     _solids("join", ob, *others)
     refuse_using_up(others, "join")
     _materials_lost(ob, others)
     _guard.using_up(others, ob)
-    return _boolean(ob, others, "UNION", strip=False, verb="join") if others else ob
+    return _boolean(ob, others, "UNION", strip=False, verb="join", fast=fast) if others else ob
 
 
 def _materials_lost(ob, others, verb="join"):

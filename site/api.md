@@ -100,7 +100,7 @@ soften the curvature. Sweep and loft caps are `start`/`end`, not `bottom`/`top`.
 
 ```python
 cut(ob, *tools)  # Subtract tools
-join(ob, *others)  # Return fused ob, consume others; use the return value. ob's material wins
+join(ob, *others, fast=False)  # Return fused ob, consume others; use the return value. ob's material wins; fast=True tries MANIFOLD on closed solids (faster on coplanar pieces; faces may split differently for fillet/chamfer)
 intersect(ob, tool)  # Keep the common part
 split(ob, frame, keep='above')  # By a frame's plane
 delete(ob)  # Remove it
