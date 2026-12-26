@@ -25,7 +25,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 from . import _core
-from .profile import Path, Placed, Profile, _as_path
+from .profile import Path, Placed, Profile, _as_path, _off, _rounding
 
 
 def _clean(v):
@@ -648,6 +648,9 @@ def _replaced(ob, frame, given):
         out = Placed(ob.profile if isinstance(ob, Placed) else ob, full @ base)
     else:
         out = Path([tuple(full @ Vector(p)) for p in base.points], closed=base.closed, sharp=base.sharp)
+        out._s3d_off = _off(base) + _rounding((*out.points, () if kept_frame is None else kept_frame.translation))
+        if kept_frame is not None and frame is None:            # the frame it is on may have been moved itself
+            out._s3d_off += _off(ob)
     out._s3d_place = (kept_frame, values, base)
     return out
 
@@ -714,6 +717,7 @@ def _transform(ob, m):
         else:
             path = _as_path(ob)
             out = Path([tuple(m @ Vector(p)) for p in path.points], closed=path.closed, sharp=path.sharp)
+            out._s3d_off = _off(path) + _rounding(out.points)
         out._s3d_place = (m @ frame if frame is not None else Matrix(m), values, base)   # the frame moves
         return out
     kept = _recalled(ob) if ob.get(PLACE) is not None else None

@@ -192,10 +192,20 @@ def _as_path(path):
     return Path(list(path))
 
 
+def _rounding(pts):
+    """How far off the program's numbers a point of a curve, a frame or a part may be, at the size of `pts`: these
+    are worked out in single precision, which rounds a coordinate by up to 2**-24 of it. Four such roundings."""
+    return 4 * 2**-24 * max((abs(c) for p in pts for c in p), default=0.0)
 
-def _flat_point(q, verb, lift):
+
+def _off(path):
+    """How far off the program's numbers the points of a curve may be: as drawn, or after its moves."""
+    return getattr(path, "_s3d_off", 0.0) or _rounding(path.points)
+
+
+def _flat_point(q, verb, lift, off=0.0):
     """Refuse a point off the XY plane: a profile is drawn flat, and its z would be dropped."""
-    if len(q) > 2 and abs(q[2]) > _core.mm(EPS):
+    if len(q) > 2 and abs(q[2]) > max(_core.mm(EPS), off):
         point = "(" + ", ".join(f"{float(c):g}" for c in q) + ")"
         raise ValueError(f"{verb}: the point {point} is off the plane of the profile (z = {float(q[2]):g}), and a "
                          f"profile is flat: {lift}")
@@ -308,7 +318,7 @@ def _clean(pts, sharp):
         flags.append(s)
     while len(out) > 1 and math.dist(out[0], out[-1]) < _core.mm(EPS):
         out.pop()
-        flags[0] = flags[0] or flags.pop()
+        flags[0] = flags.pop() or flags[0]      # popped whatever flags[0] is: one flag per point
     return out, flags
 
 
@@ -538,6 +548,8 @@ def spline(pts, closed=False, tangents=None, loop=False):
     if closed:
         for p in pts:
             _flat_point(p, "spline", SPLINE_LIFT)
+        if len(pts) > 1 and math.dist(pts[0][:2], pts[-1][:2]) < max(_core.mm(EPS), _rounding((pts[0], pts[-1]))):
+            pts[-1] = pts[0]                    # its first point again, which may be read off something
     record = []
     dense = _centripetal(pts, closed, tangents=(start, end), _record=record)
     if closed:
@@ -583,7 +595,10 @@ def _centripetal(pts, closed, steps=12, tangents=(None, None), _record=None, ang
         back = None if start is None else [-float(c) for c in start]
         ext = [_phantom(vs[0], vs[1], back)] + vs + [_phantom(vs[-1], vs[-2], end)]
     out = []
-    for i in range(m if closed else m - 1):
+    spans = range(m if closed else m - 1)
+    if closed:                                  # between the two of a point given twice there is nothing to draw
+        spans = [i for i in spans if ext[i + 1] != ext[i + 2]] or spans
+    for i in spans:
         p0, p1, p2, p3 = ext[i:i + 4]
         t0 = 0.0
         t1 = t0 + max((p1 - p0).length, _core.mm(1e-9)) ** 0.5
@@ -591,9 +606,10 @@ def _centripetal(pts, closed, steps=12, tangents=(None, None), _record=None, ang
         t3 = t2 + max((p3 - p2).length, _core.mm(1e-9)) ** 0.5
         def evaluate(u, divisor=1, p0=p0, p1=p1, p2=p2, p3=p3, t0=t0, t1=t1, t2=t2, t3=t3):
             t = t1 + (t2 - t1) * u / divisor
-            a1 = (t1 - t) / (t1 - t0) * p0 + (t - t0) / (t1 - t0) * p1
+            # the interval of a point given twice is next to nothing: dividing by it would magnify the roundings
+            a1 = p1 if p0 == p1 else (t1 - t) / (t1 - t0) * p0 + (t - t0) / (t1 - t0) * p1
             a2 = (t2 - t) / (t2 - t1) * p1 + (t - t1) / (t2 - t1) * p2
-            a3 = (t3 - t) / (t3 - t2) * p2 + (t - t2) / (t3 - t2) * p3
+            a3 = p2 if p2 == p3 else (t3 - t) / (t3 - t2) * p2 + (t - t2) / (t3 - t2) * p3
             b1 = (t2 - t) / (t2 - t0) * a1 + (t - t0) / (t2 - t0) * a2
             b2 = (t3 - t) / (t3 - t1) * a2 + (t - t1) / (t3 - t1) * a3
             c = (t2 - t) / (t2 - t1) * b1 + (t - t1) / (t2 - t1) * b2
@@ -678,14 +694,29 @@ def _tangent(center, p, ccw):
 class _Node:
     """A point of `poly`'s outline while it is being drawn."""
 
-    __slots__ = ("x", "y", "src", "tin", "tout", "line_out", "inner", "exact")
+    __slots__ = ("x", "y", "src", "tin", "tout", "line_out", "inner", "exact", "leaves", "off")
 
-    def __init__(self, x, y, src=None, tin=None, tout=None, inner=False, exact=True):
+    def __init__(self, x, y, src=None, tin=None, tout=None, inner=False, exact=True, off=0.0):
         self.x, self.y, self.src = x, y, src
         self.tin, self.tout = tin, tout       # exact tangents where a curve meets the point
         self.line_out = False                 # the piece to the next point is a drawn straight line
         self.inner = inner                    # inside a curved run: never a corner
         self.exact = exact                    # tangents exact (arcs) or read off chords (splines)
+        self.leaves = exact                   # the same of what leaves it: a line may leave a spline's end
+        self.off = off                        # an end of a run: how far off the program's numbers it may be
+
+    def meets(self, other, run=False):
+        """Whether the two are one point: closer than `EPS`, or than either may be off. Two steps of one `run` are
+        one only if closer than `EPS`."""
+        off = 0.0 if run else max(self.off, other.off)
+        return math.dist((self.x, self.y), (other.x, other.y)) < max(_core.mm(EPS), off)
+
+    def join(self, other):
+        """Be one point with `other`, at the numbers the program wrote out, if either has them."""
+        self.inner = self.inner and other.inner
+        self.off = max(self.off, other.off)
+        if self.src is None and other.src is not None:
+            self.x, self.y, self.src = other.x, other.y, other.src
 
 
 def _outline(pts, verb, lift):
@@ -695,11 +726,9 @@ def _outline(pts, verb, lift):
     nodes = []
 
     def add(node, line_in):
-        if nodes and math.dist((nodes[-1].x, nodes[-1].y), (node.x, node.y)) < _core.mm(EPS):
-            last = nodes[-1]
-            last.tout = node.tout
-            last.inner = last.inner and node.inner
-            last.src = last.src if last.src is not None else node.src
+        if nodes and nodes[-1].meets(node, run=not line_in):
+            nodes[-1].join(node)
+            nodes[-1].tout, nodes[-1].leaves = node.tout, node.leaves
             return
         if nodes:
             nodes[-1].line_out = line_in
@@ -717,15 +746,17 @@ def _outline(pts, verb, lift):
 
     def circular(center, start, end, ccw):
         run = _arc_points(center, start, end, ccw)
+        run[-1] = end[:2]                     # where the program says it ends, not a rounding off
         nodes[-1].tout = _tangent(center, start, ccw)
         for i, q in enumerate(run):
             last = i == len(run) - 1
             add(_Node(q[0], q[1], tin=_tangent(center, q, ccw), inner=not last), False)
 
     for k, item in enumerate(pts):
+        off = getattr(item, "_s3d_off", 0.0)                    # its moves may have put a run off the plane too
         for q in ((item.through, item.to) if isinstance(item, _Through) else (item.to,) if isinstance(item, _Tangent)
                   else item.points if isinstance(item, Path) else (item,)):
-            _flat_point(q, verb, lift)
+            _flat_point(q, verb, lift, off)
         if isinstance(item, _Through):
             if not nodes:
                 raise ValueError("arc(through=, to=) needs a point before it")
@@ -748,15 +779,18 @@ def _outline(pts, verb, lift):
             circular(tuple(start + n * r), tuple(start), item.to, r > 0)
         elif isinstance(item, Arc):
             run = [q[:2] for q in item.points]
-            add(_Node(*run[0], tout=item.tangent(0)), True)
+            off = _rounding((*item.points, item.radii))         # its centre may be read off something
+            add(_Node(*run[0], tout=item.tangent(0), off=off), True)
             for i, q in enumerate(run[1:], 1):
                 last = i == len(run) - 1
-                add(_Node(*q, tin=item.tangent(i) if last else None, inner=not last), False)
+                add(_Node(*q, tin=item.tangent(i) if last else None, inner=not last, off=off if last else 0.0), False)
         elif isinstance(item, Path):
             run = [q[:2] for q in item.points]
-            add(_Node(*run[0], exact=False), True)
+            off = _off(item)
+            add(_Node(*run[0], exact=False, off=off), True)
             for i, q in enumerate(run[1:], 1):
-                add(_Node(*q, inner=i < len(run) - 1, exact=False), False)
+                last = i == len(run) - 1
+                add(_Node(*q, inner=not last, exact=False, off=off if last else 0.0), False)
         else:
             add(_Node(float(item[0]), float(item[1]), src=k), True)
     return nodes
@@ -777,10 +811,10 @@ def poly(pts, fillet=0, chamfer=0):
 def _poly(pts, fillet, chamfer, said):
     """`poly`, its fillet named in a warning as `said`: (verb, parameter)."""
     nodes = _outline(pts, "poly", POLY_LIFT)
-    if len(nodes) > 1 and math.dist((nodes[0].x, nodes[0].y), (nodes[-1].x, nodes[-1].y)) < _core.mm(EPS):
+    if len(nodes) > 1 and nodes[0].meets(nodes[-1]):
         last = nodes.pop()
-        nodes[0].tin = last.tin
-        nodes[0].inner = nodes[0].inner and last.inner
+        nodes[0].join(last)
+        nodes[0].tin, nodes[0].exact = last.tin, last.exact
         nodes[-1].line_out = nodes[-1].line_out
     else:
         nodes[-1].line_out = True
@@ -793,7 +827,8 @@ def _poly(pts, fillet, chamfer, said):
         if node.inner or tin.length == 0 or tout.length == 0:
             sharp.append(False)
             continue
-        limit = 1.0 if node.exact and prev.exact else 12.0
+        # a line from a curve's end is as exact as any, but the first chord of a curve that goes on from it leans
+        limit = 1.0 if node.exact and (prev.exact or prev.leaves and node.leaves) else 12.0
         sharp.append(tin.normalized().dot(tout.normalized()) < math.cos(math.radians(limit)))
     pts2 = [(n.x, n.y) for n in nodes]
     lines = [n.line_out for n in nodes]
@@ -845,7 +880,9 @@ def _said(q):
 def _corners(pts, sharp, lines, src, amount, kind, said=None):
     """Round (`fillet`) or cut (`chamfer`) the drawn corners between two straight lines.
     A fillet too large for a side is clamped to the largest that fits, and `said` (verb,
-    parameter) names it in the warning; strict mode raises, as a chamfer always does."""
+    parameter) names it in the warning; strict mode raises, as a chamfer always does.
+    The cuts may use up a side to within the rounding of its ends, which may be read off
+    a curve, a frame or a part, or left there by the cuts before."""
     if not amount:
         return pts, sharp, lines, src
     m = len(pts)
@@ -878,14 +915,14 @@ def _corners(pts, sharp, lines, src, amount, kind, said=None):
         trims[i] = (setback, value, u, v)
     over = []
     mesh_fits = True
-    tol = _core.mm(1e-9)
+    tol = [_rounding(ends) for ends in zip(pts, pts[1:] + pts[:1])]
     for i in range(m):
         j = (i + 1) % m
         used = trims.get(i, (0,))[0] + trims.get(j, (0,))[0]
         length = math.dist(pts[i], pts[j])
-        if used > length + tol:
+        if used > length + tol[i]:
             over.append((i, j, used, length))
-        if mesh_setbacks.get(i, 0) + mesh_setbacks.get(j, 0) > length + tol:
+        if mesh_setbacks.get(i, 0) + mesh_setbacks.get(j, 0) > length + _core.mm(1e-9):
             mesh_fits = False
     if over:
         i, j, used, length = over[0]
@@ -906,12 +943,14 @@ def _corners(pts, sharp, lines, src, amount, kind, said=None):
     # Preserve the arc coordinates of profiles that already fit in single precision.
     keep_mesh_setbacks = not over and mesh_fits
     out = ([], [], [], [])
+    first = []                              # where in `out` the points of each corner start
 
     def put(p, s, line, k=None):
         for lst, val in zip(out, (p, s, line, k)):
             lst.append(val)
 
     for i in range(m):
+        first.append(len(out[0]))
         if i not in trims:
             put(pts[i], sharp[i], lines[i], src[i])
             continue
@@ -930,6 +969,13 @@ def _corners(pts, sharp, lines, src, amount, kind, said=None):
         run = _arc_points(tuple(center), tuple(a), tuple(b), left)
         for k, q in enumerate(run):
             put(q, False, lines[i] if k == len(run) - 1 else False)
+    first.append(len(out[0]))
+    for i in range(m):
+        j = (i + 1) % m
+        cuts = [trims[k][0] for k in (i, j) if k in trims]
+        if cuts and math.dist(pts[i], pts[j]) - sum(cuts) < tol[i]:
+            a, b = first[i + 1] - 1, first[j]       # they use up the side: its ends are one point, an uncut one's
+            out[0][a] = out[0][b] = out[0][a if i not in trims else b if j not in trims else min(a, b)]
     return out
 
 
@@ -990,7 +1036,7 @@ def stroke(path, t):
     m = len(pts)
     if m < 2:
         raise ValueError("stroke: a path needs two distinct points")
-    if (pts[0] - pts[-1]).length < _core.mm(EPS):
+    if nodes[0].meets(nodes[-1]):
         raise ValueError("stroke: the path ends where it starts — a closed outline is a profile already: "
                          "s3d.offset(p, t) grows it")
     left, right, sharp = [], [], []
@@ -1015,7 +1061,7 @@ def stroke(path, t):
         else:
             tin = node.tin if node.tin is not None else pts[i] - pts[i - 1]
             tout = node.tout if node.tout is not None else pts[i + 1] - pts[i]
-            limit = 1.0 if node.exact and prev.exact else 12.0
+            limit = 1.0 if node.exact and (prev.exact or prev.leaves and node.leaves) else 12.0
             sharp.append(tin.normalized().dot(tout.normalized()) < math.cos(math.radians(limit)))
     loop = Loop(*_clean(left + right[::-1], sharp + sharp[::-1]))
     if loop.area() < 0:
