@@ -1038,9 +1038,10 @@ def wrap(*profiles):
     round its two bosses, a cam round its lobes. A point keeps its corner; where the
     outline leaves a curve it runs on tangent. A belt t thick round its wheels:
     `w = wrap(*wheels)`, then `offset(w, t) - w`."""
-    marks = {}
-    for x, y, corner in _wrapped(profiles):
+    marks, slack = {}, {}
+    for x, y, corner, off in _wrapped(profiles):
         marks[(x, y)] = marks.get((x, y), False) or corner
+        slack[(x, y)] = max(slack.get((x, y), 0.0), off)
     pts = sorted(marks)
     if len(pts) < 3:
         raise ValueError("wrap: give profiles or points that span an area: three points at least, not in a line")
@@ -1054,20 +1055,78 @@ def wrap(*profiles):
             out.append(q)
         return out[:-1]
     hull = chain(pts) + chain(pts[::-1])       # anticlockwise, points in line dropped
+    hull = _straightened(hull, marks, slack)   # and those a rounding out of line
     if len(hull) < 3:
         raise ValueError("wrap: the profiles and points given lie in a line: they wrap no area")
     return _single(hull, [marks[q] for q in hull])
 
 
+def _rounding(pts):
+    """How far off the program's numbers a point of a curve, a frame or a part may be, at the size of `pts`: these
+    are worked out in single precision, which rounds a coordinate by up to 2**-24 of it. Four such roundings."""
+    return 4 * 2**-24 * max((abs(c) for p in pts for c in p), default=0.0)
+
+
+def _slack(x, y, place=None):
+    """How far (x, y) may be from where the program means it: `_rounding` at its size, or at that of the `place` `at`
+    moved it to. Of 190 million points placed along straight sides, none was further off the side than 3.4 of the four.
+    A point that `at` did not move may still come from a frame, a part, or profiles joined once placed. But it may
+    also be written out, as far from the origin as a map's, and is then exact: a micrometre at most."""
+    off = _rounding([(x, y, place or 0.0)])
+    if place is None:
+        off = min(off, _core.mm(1e-3))
+    return max(off, _core.mm(EPS))
+
+
+def _straightened(hull, marks, slack):
+    """The convex outline `hull` without the points along its straight sides: those no further from the side than
+    they, or the side there, may be off (`slack`). The least out goes first, and a side has to pass that close to
+    every point dropped along it: a curve of fine facets stays a curve. Two points that close to each other are one,
+    a corner in `marks` if either is."""
+    n = len(hull)
+    before, after = [(i - 1) % n for i in range(n)], [(i + 1) % n for i in range(n)]
+
+    def strays(i):
+        """How far a side joining the i-th point's neighbours would pass from the points between these, where it
+        passes furthest: 1 is as far as they may be off."""
+        a, b = hull[before[i]], hull[after[i]]
+        if a == b:
+            return math.inf                    # no side: two points are left, or the hull went out and back
+        ux, uy = b[0] - a[0], b[1] - a[1]
+        most, k = 0.0, (before[i] + 1) % n
+        while k != after[i]:
+            q = hull[k]
+            t = ((q[0] - a[0]) * ux + (q[1] - a[1]) * uy) / (ux * ux + uy * uy)
+            t = min(max(t, 0.0), 1.0)          # beyond an end, how far from that end
+            off = math.dist(q, (a[0] + t * ux, a[1] + t * uy))
+            most = max(most, off / max(slack[q], (1 - t) * slack[a] + t * slack[b]))
+            k = (k + 1) % n
+        return most
+
+    kept = []
+    for i in sorted(range(n), key=strays):
+        if strays(i) > 1:                      # a point is only further out as its neighbours go: once is enough
+            kept.append(i)
+            continue
+        a, b = before[i], after[i]
+        after[a], before[b] = b, a
+        for q in (hull[a], hull[b]):
+            if math.dist(hull[i], q) <= max(slack[hull[i]], slack[q]):
+                marks[q] = marks[q] or marks[hull[i]]
+    return [hull[i] for i in sorted(kept)]
+
+
 def _wrapped(items):
-    """(x, y, corner) of every point of the profiles and points `items`, lists opened."""
+    """(x, y, corner, slack) of every point of the profiles and points `items`, lists opened."""
     for item in items:
         if isinstance(item, (Profile, Placed)):
+            place = max(map(abs, item.matrix.translation)) if isinstance(item, Placed) else None
             for loop in _flat(item).loops:
-                yield from ((x, y, s) for (x, y), s in zip(loop.pts, loop.sharp))
+                yield from ((x, y, s, _slack(x, y, place)) for (x, y), s in zip(loop.pts, loop.sharp))
         elif isinstance(item, (list, tuple)) and item and isinstance(item[0], (int, float)):
             _flat_point(item, "wrap", "points to wrap are (x, y), in the plane of the profiles")
-            yield float(item[0]), float(item[1]), True
+            x, y = float(item[0]), float(item[1])
+            yield x, y, True, _slack(x, y)
         elif isinstance(item, (list, tuple)):
             yield from _wrapped(item)
         else:

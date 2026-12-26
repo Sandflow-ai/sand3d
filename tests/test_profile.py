@@ -208,6 +208,100 @@ class Profiles(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrap: the point"):
             s3d.wrap(s3d.circle(10), (0, 30, 5))
 
+    def assertOutline(self, p, points, marked):
+        """One loop of so many points, so many of them corners, as the profile holds them: `mesh` judges anew."""
+        self.assertEqual([(len(loop.pts), sum(loop.sharp)) for loop in p.loops], [(points, marked)])
+
+    def test_wrap_has_no_corner_along_a_straight_side(self):
+        """`at` places in single precision: the corners of boxes in line are a rounding off the line."""
+        for w, d, step in ((12, 52, 170), (12.4, 51.6, 169.3), (50, 14, 80)):            # whole numbers and tenths
+            box = s3d.rect(w, d)
+            for along in "xy":                                                           # the first one as drawn
+                with self.subTest(box=(w, d), along=along):
+                    row = [box, s3d.at(box, **{along: step}), s3d.at(box, **{along: 2 * step})]
+                    self.assertOutline(s3d.wrap(row), 4, 4)
+            for x, y in ((0, 0), (0.3, -7.1), (1000, 1000), (1000.3, -999.9)):
+                for deg in (0, 90, 180, 35, 17.3, -101.9):
+                    with self.subTest(box=(w, d), at=(x, y), deg=deg):
+                        u, v = step * math.cos(math.radians(deg)), step * math.sin(math.radians(deg))
+                        row = [s3d.at(box, x=x + k * u, y=y + k * v, rz=deg) for k in range(3)]
+                        p = s3d.wrap(row)
+                        self.assertOutline(p, 4, 4)
+                        self.assertArea(p, (w + 2 * step) * d, rel=1e-5)
+                        self.assertEqual(p.loops[0].pts, s3d.wrap(row[::-1]).loops[0].pts)       # in any order
+        box, far = s3d.rect(50, 14), s3d.poly([(1000 + x, y) for x, y in ((0, 0), (50, 0), (50, 14), (0, 14))])
+        for deg in (35, 17.3, -101.9):
+            u, v = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+            with self.subTest("drawn far from the origin, moved back", deg=deg):
+                row = [s3d.at(far, x=(k - 1000) * u, y=(k - 1000) * v, rz=deg) for k in (0, 100, 200)]
+                self.assertOutline(s3d.wrap(row), 4, 4)
+            with self.subTest("the middle one nearest the origin", deg=deg):
+                self.assertOutline(s3d.wrap([s3d.at(box, x=k * u, y=k * v, rz=deg) for k in (-700, 0, 1000)]), 4, 4)
+        bar = s3d.extrude("bar", s3d.wrap(s3d.at(box, rz=35), s3d.at(box, x=65.532, y=45.886, rz=35)), 10)
+        side = bar.data.attributes["s3d_edge:side"].data              # the edges fillet and chamfer work on
+        self.assertEqual((sum(d.value for d in side), len(bar.data.polygons)), (4, 6))
+
+    def test_wrap_takes_points_a_rounding_out_of_line(self):
+        """Points in line at an angle are not exactly in line, even in double precision."""
+        for x, y in ((0, 0), (0.7, 0.1), (1000, -1000), (1000.7, 1000.1)):
+            line = [(x + 12.3 * k, y + 4.1 * k) for k in range(8)]
+            with self.subTest(at=(x, y)):
+                self.assertOutline(s3d.wrap(line, (x, y + 40)), 3, 3)
+                self.assertOutline(s3d.wrap([Vector(q)[:] for q in line], (x, y + 40)), 3, 3)    # single precision
+                with self.assertRaisesRegex(ValueError, "wrap: .*lie in a line"):
+                    s3d.wrap(line)
+
+    def test_wrap_keeps_a_corner_however_slight(self):
+        rise = math.tan(math.radians(1))
+        for x, y in ((0, 0), (0.3, 0.7), (1000, 1000), (-1000.3, 1000.7)):
+            for deg in (0, 90, 35, -17.3):
+                u, v = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+                for what, pts in (("0.01 mm out", [(-20, 0), (3, -0.01), (20, 0), (20, 30), (-20, 30)]),
+                                  ("1 degree", [(-20, 0), (0, 0), (20, 20 * rise), (20, 30), (-20, 30)]),
+                                  ("1 degree, 1 mm on", [(-20, 0), (0, 0), (1, rise), (1, 30), (-20, 30)])):
+                    with self.subTest(what, at=(x, y), deg=deg):
+                        self.assertOutline(s3d.wrap([(x + a * u - b * v, y + a * v + b * u) for a, b in pts]), 5, 5)
+                        placed = s3d.wrap(s3d.at(s3d.poly(pts), x=x, y=y, rz=deg))
+                        self.assertEqual(len(placed.loops[0].pts), 5)     # `poly` marks them from 1 degree up
+        # written out far from the origin, numbers are as exact as near it
+        plot = [(437215.3 + x, 5432108.7 + y) for x, y in ((0, 0), (9.6, 0), (9.6, 7.1), (4.8, 7.11), (0, 7.1))]
+        self.assertOutline(s3d.wrap(plot), 5, 5)
+        self.assertEqual(len(s3d.wrap(s3d.poly(plot)).loops[0].pts), 5)
+
+    def test_wrap_keeps_the_corner_of_points_close_together(self):
+        wheel = s3d.circle(20)
+        for x in (0, 0.1, 100.3):                                     # a point on the rim, a rounding off the wheel's
+            with self.subTest(x=x):
+                self.assertOutline(s3d.wrap(s3d.at(wheel, x=x), (x, 10)), len(wheel.loops[0].pts), 1)
+        corner, rise = (1000, 1000), math.tan(math.radians(1))        # and points 0.005 mm along its two sides
+        beside = (999.995, 1000), (1000.005, 1000 + 0.005 * rise)
+        p = s3d.wrap(corner, beside, (1020, 1000 + 20 * rise), (1020, 1030), (980, 1030), (980, 1000))
+        self.assertOutline(p, 5, 5)
+        self.assertIn(corner, p.loops[0].pts)
+
+    def test_wrap_runs_smooth_from_wheel_to_wheel(self):
+        def belt(wheels, x, y, *points):
+            return s3d.wrap([s3d.at(s3d.circle(d), x=x + a, y=y + b) for a, b, d in wheels], *points)
+        for wheels in ([(0, 0, 160), (420, 0, 160), (210, 90, 60)], [(0, 0, 16.3), (42.7, 0, 16.3), (20.9, 9.1, 6.2)]):
+            count, apart = len(belt(wheels, 0, 0).loops[0].pts), wheels[1][0]
+            for x, y in ((0, 0), (0.3, 0.7), (1000, 1000), (-1000.3, 999.9)):
+                with self.subTest(wheels=wheels, at=(x, y)):
+                    p = belt(wheels, x, y)
+                    self.assertOutline(p, count, 0)
+                    pts = p.loops[0].pts                              # from tangent point to tangent point
+                    self.assertAlmostEqual(max(map(math.dist, pts, pts[1:] + pts[:1])), apart, delta=1e-3)
+                    tip = (x + apart / 2, y + apart)
+                    horn = belt(wheels, x, y, tip).loops[0]
+                    self.assertEqual([q for q, s in zip(horn.pts, horn.sharp) if s], [tip])
+
+    def test_wrap_does_not_flatten_a_fine_curve(self):
+        """Each point of this arc is a sixtieth of what it may be off from the line between the two beside it. Were
+        they dropped one after the other, the arc would end up a line."""
+        arc = [(100 * math.cos(math.radians(k / 200)), 100 * math.sin(math.radians(k / 200))) for k in range(2001)]
+        pts = s3d.wrap(arc, (0, 0)).loops[0].pts
+        middles = [math.hypot(a[0] + b[0], a[1] + b[1]) / 2 for a, b in zip(pts, pts[1:]) if (0, 0) not in (a, b)]
+        self.assertLess(100 - min(middles), 5e-5)
+
     def test_spline_and_text(self):
         self.assertEqual(corners(s3d.spline([(0, 0), (20, 5), (30, 20), (10, 30), (-5, 15)], closed=True)), 0)
         path = s3d.spline([(0, 0, 0), (10, 5, 3), (20, 0, 6)])
